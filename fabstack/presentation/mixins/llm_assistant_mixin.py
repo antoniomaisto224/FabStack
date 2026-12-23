@@ -1,7 +1,10 @@
 """Local LLM chat integration for process-step planning."""
 
 import html
+import importlib.util
 import logging
+import os
+import re
 
 import numpy as np
 from PyQt5.QtCore import QObject, Qt, QThread, pyqtSignal
@@ -30,12 +33,17 @@ from fabstack.terminology import operation_label
 
 LOGGER = logging.getLogger(__name__)
 
+# With the local model installed, every plan is the model's own. Without it, the
+# built-in planner is used. FABSTACK_BUILTIN_PLANNER=1 always uses the built-in
+# planner together with the model; 0 never uses it.
+BUILTIN_PLANNER_SETTING = os.environ.get("FABSTACK_BUILTIN_PLANNER", "auto")
+
 ASSISTANT_WELCOME_MESSAGE = (
     "Hi, I’m Fabrix. Describe the fabrication process in order, including each "
     "material, dimension, and unit. I’ll prepare the steps for your review before applying them."
 )
 ASSISTANT_REWRITE_INSTRUCTIONS_MESSAGE = (
-    "Reply with the missing or corrected details."
+    "Answer only these points. I’ll keep the rest of your request."
 )
 ASSISTANT_PROMPTING_RULES_HTML = """
 <div style="font-weight: 700; margin-bottom: 8px;">Process prompt checklist</div>
@@ -44,7 +52,8 @@ ASSISTANT_PROMPTING_RULES_HTML = """
   <li>Use one consistent name for each material.</li>
   <li>Include dimensions and units, such as 100 µm, 25 °C, or 60 s.</li>
   <li>Name the material being etched.</li>
-  <li>For lithography, describe the windows and whether the resist tone is inverted.</li>
+  <li>For lithography, describe the windows and whether the resist tone is inverted.
+  For more complex patterns, write “define the windows manually”. Fabrix will pause so you can add them yourself.</li>
 </ol>
 """
 
@@ -82,6 +91,24 @@ class PlannerWorker(QObject):
         self.finished.emit(response, error, self.planner.status_text())
 
 
+class PreloadWorker(QObject):
+    finished = pyqtSignal(str)
+
+    def __init__(self, planner, context):
+        super().__init__()
+        self.planner = planner
+        self.context = context
+
+    def run(self):
+        error = ""
+        try:
+            self.planner.preload(self.context)
+        except Exception as exc:
+            LOGGER.exception("AI model preload failed")
+            error = str(exc) or "unknown error"
+        self.finished.emit(error)
+
+
 class LlmAssistantMixin:
     def _init_process_assistant_state(self):
         self.llm_chat_messages = []
@@ -89,6 +116,12 @@ class LlmAssistantMixin:
         self.llm_step_planner = None
         self._assistant_thread = None
         self._assistant_worker = None
+        self._assistant_preload_thread = None
+        self._assistant_preload_worker = None
+        self._assistant_preload_status = ""
+        # What is still unanswered or unapplied: {"request": ..., "question": ...}
+        self._assistant_open_request = None
+        self._assistant_sent_request = ""
         self._assistant_pending_plan = None
         self._assistant_manual_lithography_pause = None
 
@@ -114,17 +147,61 @@ class LlmAssistantMixin:
                 if role in {"user", "assistant"} and content:
                     cleaned.append({"role": role, "content": content})
         self.llm_chat_messages = cleaned
+        self._assistant_open_request = None
+        self._assistant_sent_request = ""
         self._assistant_pending_plan = None
         self._refresh_assistant_dialog()
 
     def _assistant_planner(self):
         if self.llm_step_planner is None:
-            self.llm_step_planner = LocalStepPlanner()
+            planner = LocalStepPlanner()
+            # Without the optional model, the built-in planner does the work.
+            has_model = planner.model_exists() and importlib.util.find_spec("llama_cpp") is not None
+            planner.use_builtin_planner = (
+                BUILTIN_PLANNER_SETTING == "1" if BUILTIN_PLANNER_SETTING in {"0", "1"} else not has_model
+            )
+            self.llm_step_planner = planner
+            if not has_model:
+                self._assistant_preload_status = "Built-in planner (AI model not installed)"
+            QApplication.instance().aboutToQuit.connect(self._shutdown_assistant)
         return self.llm_step_planner
+
+    def _assistant_idle_status(self):
+        return self._assistant_preload_status or self._assistant_planner().status_text()
+
+    def _start_assistant_preload(self):
+        """Load the model and its instructions once, without blocking the window."""
+        self._assistant_planner()
+        if self._assistant_preload_thread is not None or self._assistant_preload_status:
+            return
+        self._assistant_preload_status = "Loading AI model…"
+        thread = QThread(self)
+        worker = PreloadWorker(self._assistant_planner(), self._build_assistant_context())
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.finished.connect(self._assistant_preload_finished)
+        worker.finished.connect(thread.quit)
+        self._assistant_preload_thread = thread
+        self._assistant_preload_worker = worker
+        thread.start()
+
+    def _assistant_preload_finished(self, error: str):
+        self._assistant_preload_status = "AI model not available" if error else ""
+        if self._assistant_thread is None:
+            self._refresh_assistant_dialog()
+
+    def _shutdown_assistant(self):
+        """Stop the model before Qt destroys the threads that use it."""
+        self.llm_step_planner.shutdown()
+        for thread in (self._assistant_preload_thread, self._assistant_thread):
+            if thread is not None:
+                thread.quit()
+                thread.wait(10000)
 
     def open_process_assistant_chat(self):
         if self.llm_chat_dialog is None:
             self._build_process_assistant_dialog()
+        self._start_assistant_preload()
         self._refresh_assistant_dialog()
         self.llm_chat_dialog.show()
         self.llm_chat_dialog.raise_()
@@ -224,7 +301,7 @@ class LlmAssistantMixin:
         elif self._assistant_plan_is_runnable(getattr(self, "_assistant_pending_plan", None)):
             status_text = "Plan ready"
         else:
-            status_text = self._assistant_planner().status_text()
+            status_text = self._assistant_idle_status()
         self.assistant_status_label.setText(status_text)
         self._render_assistant_transcript()
         self._sync_assistant_buttons()
@@ -297,11 +374,216 @@ class LlmAssistantMixin:
             return
         self.assistant_prompt_edit.clear()
         self._assistant_append_message("user", prompt)
-        self._start_assistant_generation(prompt)
+        if self._assistant_choose_layer(prompt) or self._assistant_keep_planned_steps(prompt):
+            return
+        choice = self._assistant_lift_off_choice(prompt)
+        if choice and self._assistant_apply_lift_off_choice(choice):
+            return
+        if choice == "Lift-off" and self._assistant_pending_plan and any(
+            command.get("operation") == "Lift-off" for command in self._assistant_unapplied_commands()
+        ):
+            self._assistant_append_message(
+                "assistant",
+                "The plan already uses the lift-off operation. Apply it, or send the whole request again to change it.",
+            )
+            return
+        if choice == "Lift-off":
+            self._assistant_open_request = None
+            prompt = "lift off the photoresist"
+        self._start_assistant_generation(self._assistant_request_with_answer(prompt))
+
+    def _assistant_choose_layer(self, prompt: str) -> bool:
+        """Put the layer from the answer into the waiting plan and keep the rest."""
+        open_request = self._assistant_open_request or {}
+        commands = [dict(command) for command in open_request.get("commands", [])]
+        waiting = [command for command in commands if command.get("layer_choices")]
+        if not waiting:
+            return False
+        layer = self._assistant_planner().layer_from_answer(
+            prompt, waiting[0]["layer_choices"], self._build_assistant_context()
+        )
+        if not layer:
+            return False
+        waiting[0]["material"] = layer
+        del waiting[0]["layer_choices"]
+        used = {command.get("material") for command in commands if command.get("action") != "add_material"}
+        commands = [
+            command for command in commands
+            if command.get("action") != "add_material" or command.get("material") in used
+        ]
+        left = open_request["missing"][1:]
+        self._assistant_sent_request = open_request["request"]
+        self._assistant_open_request = None
+        self._assistant_generation_finished({
+            "status": "needs_clarification" if left else "ready",
+            "missing": left,
+            "commands": commands,
+            "notes": open_request.get("notes", []),
+            "doubts": open_request.get("doubts", []),
+        }, "", "")
+        return True
+
+    def _assistant_keep_planned_steps(self, prompt: str) -> bool:
+        """Show the plan as it is when the user accepts it despite a question."""
+        open_request = self._assistant_open_request or {}
+        doubts = open_request.get("doubts")
+        agrees = r"yes|yeah|yep|ok|okay|sure|correct|right|fine|good|keep|apply|continue|go ahead"
+        filler = r"it|it's|that|that's|this|the|plan|is|as|all|please|thanks|already"
+        if not doubts or open_request.get("lift_off_question") or not re.fullmatch(
+            rf"\W*(?:{agrees})(?:\W+(?:{agrees}|{filler}))*\W*", prompt.lower().replace("’", "'")
+        ):
+            return False
+        self._assistant_sent_request = open_request["request"]
+        self._assistant_open_request = None
+        self._assistant_generation_finished({
+            "status": "ready",
+            "missing": [],
+            "commands": open_request["commands"],
+            "notes": open_request["notes"],
+        }, "", "")
+        return True
+
+    def _assistant_lift_off_choice(self, prompt: str) -> str:
+        """Read a message that is only about lift-off or strip.
+
+        Returns the operation the user means, or "" when the message says
+        anything else and the model has to read it.
+        """
+        if self._assistant_planner().use_builtin_planner:
+            return ""
+        text = prompt.lower().replace("’", "'")
+        asked = bool((self._assistant_open_request or {}).get("lift_off_question"))
+        if asked and re.fullmatch(r"\W*(yes|yeah|yep|ok|okay|sure|correct|right)\b[\w\s]{0,12}\W*", text):
+            return "Lift-off"
+        if asked and re.fullmatch(r"\W*(no|nope)\W*", text):
+            return "Strip material"
+        if re.search(r"\d+\s*(nm|um|µm|μm|mm)\b", text) or re.search(
+            r"\b(deposit|evaporat|sputter|grow|spin|coat|etch|litho|pattern|bake|anneal|bond|flip|clean)", text
+        ):
+            return ""
+        lift_off = r"lift(?:ed|ing)?[-\s]?off"
+        strip = r"strip\w*"
+        rejected = r"\b(?:not|don't|do not|without|skip|instead of|rather than)\s+(?:(?:a|the|do|want|mean)\s+)*"
+        rejects_lift_off = re.search(rejected + lift_off, text)
+        text = re.sub(rejected + f"(?:{lift_off}|{strip})", "", text)
+        wants_lift_off = re.search(rf"\b{lift_off}\b", text)
+        wants_strip = re.search(rf"\b{strip}", text)
+        if wants_lift_off and not wants_strip:
+            return "Lift-off"
+        if asked and not wants_lift_off and (wants_strip or rejects_lift_off):
+            return "Strip material"
+        return ""
+
+    def _assistant_unapplied_commands(self):
+        source = self._assistant_pending_plan or self._assistant_open_request or {}
+        return [command for command in source.get("commands", []) if isinstance(command, dict)]
+
+    def _assistant_apply_lift_off_choice(self, choice: str) -> bool:
+        """Use the choice in the plan that is waiting, without asking the model."""
+        commands = [dict(command) for command in self._assistant_unapplied_commands()]
+        strips = [command for command in commands if self._assistant_is_resist_strip(command)]
+        if not strips:
+            return False
+        covered = self._assistant_covered_strip(commands)
+        target = covered[0] if covered else strips[-1]
+        if choice == "Lift-off":
+            target["operation"] = "Lift-off"
+            target.pop("method", None)
+        else:
+            target["strip_confirmed"] = True
+        source = self._assistant_pending_plan or self._assistant_open_request or {}
+        notes = list(source.get("notes", []))
+        doubts = list(source.get("doubts", []))
+        if self._assistant_open_request:
+            self._assistant_sent_request = self._assistant_open_request["request"]
+        self._assistant_open_request = None
+        self._assistant_generation_finished(
+            {"status": "ready", "missing": [], "commands": commands, "notes": notes, "doubts": doubts}, "", ""
+        )
+        return True
+
+    def _assistant_is_resist_strip(self, command) -> bool:
+        return command.get("operation") == "Strip material" and self.is_photoresist_name(
+            command.get("material", "")
+        )
+
+    def _assistant_covered_strip(self, commands):
+        """Find the first resist strip with any other layer above the resist.
+
+        Returns (command, layers above the resist), or None. Follows the plan
+        from the layers now on the wafer. Etched layers count as removed; the
+        wafer is checked again just before the strip is applied.
+        """
+        grid = self.xsec.grid
+        tops = []
+        for index, name in enumerate(self.material_names):
+            rows = np.where((grid == index).any(axis=1))[0]
+            if str(name) != "Void" and rows.size:
+                tops.append((int(rows[0]), str(name)))
+        stack = [name for _row, name in sorted(tops, reverse=True)]
+
+        def topmost(material):
+            if material in stack:
+                return len(stack) - 1 - stack[::-1].index(material)
+            if not self.is_photoresist_name(material):
+                return None
+            resists = [i for i, name in enumerate(stack) if self.is_photoresist_name(name)]
+            return resists[-1] if resists else None
+
+        for command in commands:
+            operation = command.get("operation")
+            material = self._assistant_resolve_material(command.get("material", "")) or ""
+            if operation in {"Deposit", "Spincoating", "Bond"}:
+                stack.append(material)
+            elif operation == "Flip":
+                stack.reverse()
+            elif operation in {"Etch", "Strip material", "Lift-off"}:
+                position = topmost(material)
+                if position is None:
+                    continue
+                above = list(dict.fromkeys(reversed(stack[position + 1:])))
+                if above and self._assistant_is_resist_strip(command) and not command.get("strip_confirmed"):
+                    return command, above
+                if operation == "Lift-off":
+                    del stack[position:]
+                else:
+                    del stack[position]
+        return None
+
+    @staticmethod
+    def _assistant_lift_off_question(layers) -> str:
+        names = " and ".join(filter(None, [", ".join(layers[:-1]), layers[-1]]))
+        return (
+            f"{names} will be on top of the photoresist, and a strip only removes exposed resist. "
+            "Did you mean lift-off? It removes the resist and everything on top of it. "
+            "Reply “lift-off” or “strip”."
+        )
+
+    def _assistant_request_with_answer(self, prompt: str) -> str:
+        """Join an answer to the steps it is about, and to nothing else.
+
+        Steps that were already applied are never sent again. Without an open
+        question, the message stands on its own.
+        """
+        open_request = self._assistant_open_request
+        self._assistant_open_request = None
+        if not open_request or self._assistant_planner().use_builtin_planner:
+            return prompt
+        if self._assistant_planner().is_new_request(
+            prompt, f"{open_request['request']} {open_request['question']}", self._build_assistant_context()
+        ):
+            return prompt
+        return (
+            f"{open_request['request']}\n"
+            f"Question about these steps: {open_request['question']}\n"
+            f"Answer: {prompt}"
+        )
 
     def _start_assistant_generation(self, prompt: str):
         context = self._build_assistant_context()
         planner = self._assistant_planner()
+        self._assistant_sent_request = prompt
+        self._assistant_open_request = None
         self._assistant_pending_plan = None
         self._assistant_manual_lithography_pause = None
         self.assistant_status_label.setText("Creating process plan…")
@@ -331,11 +613,48 @@ class LlmAssistantMixin:
                 status_text = "Plan not created"
             else:
                 plan = response if isinstance(response, dict) else {}
+                covered = None
+                if not self._assistant_planner().use_builtin_planner and self._assistant_plan_is_runnable(plan):
+                    covered = self._assistant_covered_strip(plan["commands"])
+                if covered:
+                    plan = {
+                        **plan,
+                        "status": "needs_clarification",
+                        "missing": [self._assistant_lift_off_question(covered[1])],
+                    }
+                # Ask about each doubt once. After that it is only a note.
+                doubts = [doubt for doubt in plan.get("doubts", []) if doubt not in self._assistant_sent_request]
+                asking = bool(doubts) and self._assistant_plan_is_runnable(plan)
+                if asking:
+                    plan = {**plan, "status": "needs_clarification", "missing": doubts}
+                elif not covered:
+                    plan = {**plan, "notes": [*plan.get("notes", []), *plan.get("doubts", [])]}
                 self._assistant_pending_plan = plan if self._assistant_plan_is_runnable(plan) else None
+                if plan.get("status") == "needs_clarification":
+                    self._assistant_open_request = {
+                        "request": self._assistant_sent_request,
+                        "question": " ".join(plan.get("missing", [])),
+                        "commands": plan.get("commands", []),
+                        "missing": plan.get("missing", []),
+                        "doubts": plan.get("doubts", []),
+                        "notes": plan.get("notes", []),
+                        "lift_off_question": bool(covered),
+                    }
                 response_text = self._format_assistant_plan_response(plan)
+                if asking:
+                    planned = "\n".join(
+                        f"{idx}. {self._assistant_command_label(command)}"
+                        for idx, command in enumerate(plan["commands"], 1)
+                    )
+                    response_text = (
+                        f"This is what I understood:\n{planned}\n\n{response_text}\n"
+                        "If the plan is already right, reply “ok”."
+                    )
                 status_text = (
                     "Plan ready"
                     if self._assistant_pending_plan is not None
+                    else "Plan not created"
+                    if plan.get("status") == "model_error"
                     else "More details needed"
                 )
             self._assistant_append_message("assistant", response_text)
@@ -369,7 +688,7 @@ class LlmAssistantMixin:
         self._assistant_manual_lithography_pause = None
         self._render_assistant_transcript()
         self._assistant_mark_dirty()
-        self._start_assistant_generation(prompt)
+        self._start_assistant_generation(self._assistant_sent_request or prompt)
 
     def _copy_last_assistant_plan(self):
         content = self._last_assistant_response()
@@ -408,6 +727,8 @@ class LlmAssistantMixin:
         ):
             return
         self.llm_chat_messages = []
+        self._assistant_open_request = None
+        self._assistant_sent_request = ""
         self._assistant_pending_plan = None
         self._assistant_manual_lithography_pause = None
         self._render_assistant_transcript()
@@ -428,6 +749,9 @@ class LlmAssistantMixin:
         if not isinstance(plan, dict):
             return "I couldn’t create a valid process plan. Review the request and try again."
 
+        if plan.get("status") == "model_error":
+            return plan["message"]
+
         missing = plan.get("missing", [])
         if plan.get("status") != "ready" or missing:
             return self._format_assistant_clarification(missing or ["Provide the missing process details."])
@@ -436,6 +760,10 @@ class LlmAssistantMixin:
         lines = ["Process plan:"]
         for idx, command in enumerate(commands, 1):
             lines.append(f"{idx}. {self._assistant_command_label(command)}")
+        notes = plan.get("notes", [])
+        if notes:
+            lines.extend(["", "Check before applying:"])
+            lines.extend(f"- {note}" for note in notes)
         return "\n".join(lines)
 
     def _format_assistant_clarification(self, missing):
@@ -515,6 +843,11 @@ class LlmAssistantMixin:
         errors = self._validate_assistant_commands(plan.get("commands", []))
         if errors:
             self._assistant_pending_plan = None
+            self._assistant_open_request = {
+                "request": self._assistant_sent_request,
+                "question": " ".join(errors),
+                "commands": plan.get("commands", []),
+            }
             self._assistant_append_message("assistant", self._format_assistant_clarification(errors))
             if hasattr(self, "assistant_status_label"):
                 self.assistant_status_label.setText("Action needed")
@@ -555,8 +888,14 @@ class LlmAssistantMixin:
                     applied,
                 )
                 return
+            covered = None
+            if self._assistant_is_resist_strip(command) and not self._assistant_planner().use_builtin_planner:
+                covered = self._assistant_covered_strip([command])
             try:
-                ok, message = self._execute_assistant_command(command)
+                if covered:
+                    ok, message = False, self._assistant_lift_off_question(covered[1])
+                else:
+                    ok, message = self._execute_assistant_command(command)
             except Exception:
                 LOGGER.exception("Fabrix failed while applying a process step")
                 ok = False
@@ -565,6 +904,16 @@ class LlmAssistantMixin:
                 applied.append(message)
             else:
                 warnings.append(message)
+                self._assistant_open_request = {
+                    "request": ", then ".join(
+                        self._assistant_command_label(item)
+                        for item in commands[index:]
+                        if item.get("action") != "add_material"
+                    ),
+                    "question": message,
+                    "commands": commands[index:],
+                    "lift_off_question": bool(covered),
+                }
                 break
 
         lines = []
@@ -840,8 +1189,7 @@ class LlmAssistantMixin:
             value = max(self.temp_spin.minimum(), min(self.temp_spin.maximum(), float(command["temperature_c"])))
             self.temp_spin.setValue(value)
         if "time_s" in command:
-            value = max(self.exposure_spin.minimum(), min(self.exposure_spin.maximum(), float(command["time_s"])))
-            self.exposure_spin.setValue(value)
+            self._set_process_time_s(float(command["time_s"]))
 
         method = str(command.get("method", "") or "").strip()
         lithography_method = ""
@@ -945,7 +1293,7 @@ class LlmAssistantMixin:
 
     def _assistant_runtime_material_for_operation(self, operation: str, material: str) -> str:
         material = str(material or "").strip()
-        if operation not in {"Etch", "Strip material", "Lift-off"} or not material:
+        if operation not in {"Etch", "Strip material", "Lift-off", "Lithography"} or not material:
             return material
         if not getattr(self, "material_names", None) or getattr(self, "xsec", None) is None:
             return material
@@ -954,6 +1302,9 @@ class LlmAssistantMixin:
             original_idx = self.material_names.index(material)
         except ValueError:
             original_idx = -1
+
+        if operation != "Etch" and self.is_photoresist_name(material):
+            return self._assistant_resist_on_stack(material)
 
         variant_candidates = []
         material_low = material.lower()
@@ -985,6 +1336,28 @@ class LlmAssistantMixin:
         if visible_variants and not original_present:
             return visible_variants[0][1]
         return material
+
+    def _assistant_resist_on_stack(self, material: str) -> str:
+        """Return the resist that is really on the wafer.
+
+        Plans often say "Photoresist" for a specific resist, and baking gives a
+        resist a new name. Prefer the named resist, then its baked form, then
+        the topmost resist.
+        """
+        grid = self.xsec.grid
+        present = []
+        for index, name in enumerate(self.material_names):
+            if self.is_photoresist_name(str(name)):
+                rows = np.where((grid == index).any(axis=1))[0]
+                if rows.size:
+                    present.append((int(rows[0]), str(name)))
+        names = [name for _row, name in sorted(present)]
+        if not names or material in names:
+            return material
+        for name in names:
+            if name.lower().startswith(material.lower() + " "):
+                return name
+        return names[0]
 
     def _assistant_resolve_material(self, name):
         target = str(name or "").strip()
@@ -1240,8 +1613,15 @@ class LlmAssistantMixin:
 
         material_thickness_um, top_material_order = self._assistant_stack_layer_context()
 
+        grid = self.xsec.grid
+        wafer_materials = [
+            str(name) for index, name in enumerate(self.material_names)
+            if str(name) != "Void" and bool((grid == index).any())
+        ]
+
         return {
             "substrate": substrate,
+            "wafer_materials": wafer_materials,
             "active_materials": active_materials,
             "library_materials": library_materials,
             "photoresist_materials": list(getattr(self, "material_library_by_cat", {}).get("Photoresists", [])),

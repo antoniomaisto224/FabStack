@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+
+# Builds
+build/
+dist/
+
+# The local AI model is downloaded separately (see README.md)
+*.gguf
+
+# System files
+.DS_Store
+Thumbs.db

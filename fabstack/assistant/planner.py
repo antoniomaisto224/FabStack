@@ -1,8 +1,10 @@
 """Local GGUF-backed process-step planner for FabStack."""
 
 import json
+import logging
 import os
 import re
+import threading
 from collections import Counter
 from typing import Dict, Iterable, List, Tuple
 
@@ -29,6 +31,7 @@ from fabstack.assistant.measurements import (
     _unit_value_to_um,
 )
 from fabstack.assistant.prompts import (
+    COMMAND_RESPONSE_SCHEMA,
     COMMAND_SYSTEM_PROMPT,
     MODEL_FILENAME,
     SYSTEM_PROMPT,
@@ -39,6 +42,7 @@ from fabstack.terminology import operation_label
 
 
 ALLOWED_OPERATIONS = OPERATION_KEYS
+LOGGER = logging.getLogger(__name__)
 
 
 class LocalStepPlanner:
@@ -52,6 +56,7 @@ class LocalStepPlanner:
         max_tokens: int = 1000,
         temperature: float = 0.05,
         top_p: float = 0.85,
+        use_builtin_planner: bool = True,
     ):
         self.model_path = model_path or resource_path(MODEL_FILENAME)
         self.n_ctx = int(n_ctx)
@@ -61,6 +66,9 @@ class LocalStepPlanner:
         self._model = None
         self._load_error = ""
         self._last_backend = "not loaded"
+        self.use_builtin_planner = bool(use_builtin_planner)
+        self._model_lock = threading.RLock()
+        self._closing = threading.Event()
 
     def model_exists(self) -> bool:
         return os.path.exists(self.model_path)
@@ -83,7 +91,8 @@ class LocalStepPlanner:
 
         context = context if isinstance(context, dict) else {}
         try:
-            return self._generate_with_model(user_request, context)
+            with self._model_lock:
+                return self._generate_with_model(user_request, context)
         except Exception as exc:
             self._load_error = str(exc)
             self._last_backend = "fallback"
@@ -100,6 +109,9 @@ class LocalStepPlanner:
                 "commands": [],
             }
 
+        if not self.use_builtin_planner:
+            return self._model_only_command_plan(user_request, context)
+
         resolved_request = _resolve_conversation_request(user_request, context)
         unresolved_fragment = (
             resolved_request == user_request
@@ -110,7 +122,8 @@ class LocalStepPlanner:
         model_plan = {}
         model_error = None
         try:
-            raw = self._generate_command_json_with_model(resolved_request, context)
+            with self._model_lock:
+                raw = self._generate_command_json_with_model(resolved_request, context)
             model_plan = self._parse_command_json(raw)
             model_plan = self._sanitize_command_plan(model_plan, context)
             model_plan = self._repair_command_details_from_request(model_plan, resolved_request, context)
@@ -142,6 +155,299 @@ class LocalStepPlanner:
         if model_error is not None:
             return self._repair_command_details_from_request(repair_plan, resolved_request, context)
         return self._repair_command_details_from_request(model_plan or repair_plan, resolved_request, context)
+
+    def is_new_request(self, text: str, open_request: str, context: Dict = None) -> bool:
+        """Tell a new request from an answer about the open one.
+
+        A new request names an operation, a material, and a dimension. When all
+        its materials belong to the open request, a short message such as
+        "deposit 20 nm chrome" is still an answer.
+        """
+        context = context if isinstance(context, dict) else {}
+        known = _unique(list(_iter_materials(context)))
+        operations = _operation_matches(_normalize_user_request(text))
+        if not operations or not _request_has_material_and_geometry(text, known):
+            return False
+        named = {material for _start, _end, material in _find_material_mentions(text, known)}
+        already = {material for _start, _end, material in _find_material_mentions(open_request, known)}
+        return len(operations) > 2 or not named <= already
+
+    def _model_only_command_plan(self, user_request: str, context: Dict) -> Dict:
+        """Return the model's own plan: no built-in planner, no silent repairs.
+
+        Commands are only converted to the app's runnable format. Dimensions
+        missing from the request are returned as ``doubts``: questions for the
+        user, not corrections. ``notes`` explain how a value was worked out.
+        """
+        def failed(message):
+            return {"status": "model_error", "message": message, "missing": [], "commands": []}
+
+        try:
+            with self._model_lock:
+                raw = self._generate_command_json_with_model(user_request, context)
+        except Exception as exc:
+            LOGGER.exception("Local model generation failed")
+            self._load_error = str(exc)
+            return failed(f"The AI model couldn’t run: {exc}")
+
+        try:
+            reply = self._parse_command_json(raw)
+            for command in reply.get("commands", []):
+                # A material name is never a method.
+                if isinstance(command, dict) and command.get("method") in set(_iter_materials(context)):
+                    del command["method"]
+            fills = self._resolve_fills(reply, context)
+            plan = self._sanitize_command_plan(reply, context)
+            material_notes = self._use_materials_on_wafer(plan, user_request, context)
+        except Exception as exc:
+            LOGGER.warning("Unreadable model reply: %s", raw)
+            self._load_error = str(exc)
+            return failed("The AI model’s reply wasn’t a readable plan.")
+
+        if plan["status"] == "ready" and not any(
+            command.get("action") in {"operation", "set_substrate"}
+            for command in plan["commands"]
+        ):
+            return failed("The AI model didn’t return any process steps.")
+
+        # FabStack's own questions are part of the text, but not of the request.
+        user_request = re.sub(r"\nQuestion about these steps: .*", "", user_request)
+        measures = _extract_all_measure_um(user_request)
+        # A value given in reply to a question can belong to any step.
+        answered = _extract_all_measure_um(user_request.partition("\nAnswer: ")[2])
+        plan["notes"] = material_notes
+        plan["doubts"] = doubts = []
+        calculations = {
+            self._command_measure_um(command, name): command[name][len("calc:"):].strip()
+            for command in reply.get("commands", [])
+            if isinstance(command, dict)
+            for name in ("thickness", "depth")
+            if re.match(r"calc:.*[-+*/]", str(command.get(name, "")))
+        }
+        calculations.update(fills)
+        requested_numbers = set(map(float, re.findall(_NUMBER_PATTERN, _normalize_user_request(user_request))))
+        for command in reply.get("commands", []):
+            window = _normalize_user_request(command.get("window")) if isinstance(command, dict) else ""
+            if not set(map(float, re.findall(_NUMBER_PATTERN, window))) <= requested_numbers:
+                doubts.append(
+                    f"I planned the lithography window “{window}”, but I can’t find it in your request. "
+                    "Which window should I use?"
+                )
+        # "Lift off" always means Lift-off, even if the model planned a strip.
+        lift_off_words = r"(?<!not )(?<!skip )(?<!skip the )(?<!without )\blift(?:ed|ing)?[-\s]?off\b"
+        wanted = len(re.findall(lift_off_words, user_request, re.IGNORECASE))
+        if not re.search(r"\bstrip", user_request, re.IGNORECASE):
+            for command in plan["commands"]:
+                planned_lift_offs = sum(c.get("operation") == "Lift-off" for c in plan["commands"])
+                if (
+                    planned_lift_offs < wanted
+                    and command.get("operation") == "Strip material"
+                    and re.search(r"resist|^pr_|pmma", str(command.get("material", "")), re.IGNORECASE)
+                ):
+                    command["operation"] = "Lift-off"
+                    plan["notes"].append("I used the lift-off operation, as you asked.")
+        # A plan that only waits for a layer is checked like a finished one.
+        complete = bool(plan["commands"])
+        steps = reply.get("steps")
+        planned = sum(command.get("action") != "add_material" for command in plan["commands"])
+        lift_off_steps = sum(
+            bool(re.search(r"\blift(?:ed|ing)?[-\s]?off\b", str(step), re.IGNORECASE))
+            for step in (steps if isinstance(steps, list) else [])
+        )
+        lift_offs = sum(command.get("operation") == "Lift-off" for command in plan["commands"])
+        if complete and lift_offs < lift_off_steps:
+            doubts.append("You asked for a lift-off, but it isn’t in this plan. After which step should it go?")
+        if complete and isinstance(steps, list) and planned < len(steps):
+            doubts.append(
+                f"I counted {len(steps)} steps in your request, but this plan has {planned}. Which one is missing?"
+            )
+        unexpected = []
+        for command in plan["commands"]:
+            key = "depth_um" if command.get("operation") == "Etch" else "thickness_um"
+            value = _coerce_float(command.get(key))
+            if command.get("action") != "operation" or value is None:
+                continue
+            if value in calculations and not (value in fills and command["operation"] == "Etch"):
+                plan["notes"].append(
+                    f"{operation_label(command['operation'])} {command.get('material', '')}: "
+                    f"I calculated {value:g} µm as {calculations[value]}."
+                )
+            elif not _measure_was_requested(value, answered) and not _command_measure_was_requested(
+                command, value, user_request, measures, context
+            ):
+                unexpected.append((f"{operation_label(command['operation'])} {command.get('material', '')}", value))
+        used = [
+            _coerce_float(command.get(key))
+            for command in plan["commands"] for key in ("thickness_um", "depth_um")
+        ]
+        for calculation in calculations.values():
+            used.extend(_extract_all_measure_um(calculation))
+        # Only values with a written unit: windows, times and temperatures are not lengths.
+        written = [
+            value for value, _start, _end in _extract_measure_mentions_um(user_request, infer_unitless=False)
+        ]
+        unused = [
+            value for value in dict.fromkeys(written)
+            if complete and not any(
+                other is not None and abs(other - value) <= 1e-6 * max(value, 1e-3) for other in used
+            )
+        ]
+        if len(unexpected) == len(unused) == 1:
+            step, value = unexpected[0]
+            doubts.append(f"{step}: I planned {value:g} µm, but you wrote {unused[0]:g} µm. Which one is right?")
+        else:
+            doubts.extend(
+                f"{step}: I planned {value:g} µm, but I can’t find that value in your request. "
+                "Which value should I use?"
+                for step, value in unexpected
+            )
+            doubts.extend(f"You wrote {value:g} µm, but this plan doesn’t use it. What is it for?" for value in unused)
+        return plan
+
+    def _resolve_fills(self, reply: Dict, context: Dict) -> Dict:
+        """Turn each "fill" into the latest etch depth minus the films after it.
+
+        Returns {thickness in µm: how it was calculated}. Without an earlier
+        etch the thickness stays unknown, so the app asks for it.
+        """
+        fills = {}
+        depth, films = None, []
+        for title in context.get("process_flow", []) or []:
+            step = re.match(rf"(Etch|Deposit)\b.*?({_NUMBER_PATTERN})\s*(?:µm|um)\b", str(title))
+            if step and step.group(1) == "Etch":
+                depth, films = float(step.group(2)), []
+            elif step:
+                films.append(float(step.group(2)))
+        for command in reply.get("commands", []):
+            if not isinstance(command, dict):
+                continue
+            if str(command.get("thickness", "")).strip().lower() == "fill":
+                left = None if depth is None else round(depth - sum(films), 9)
+                if left is None or left <= 0:
+                    command["thickness"] = "unknown"
+                else:
+                    command["thickness"] = f"{left:.9f}".rstrip("0").rstrip(".") + " µm"
+                    fills[left] = " - ".join(f"{value:g} µm" for value in [depth, *films]) + (
+                        ", the depth left to fill" if films else ", the full etch depth"
+                    )
+            if command.get("operation") == "Etch":
+                depth, films = self._command_measure_um(command, "depth"), []
+            elif command.get("operation") == "Deposit":
+                films.append(self._command_measure_um(command, "thickness") or 0.0)
+        return fills
+
+    @staticmethod
+    def _names_material(text: str, material: str, context: Dict) -> bool:
+        """True when the text names the material, also by a short name such as "chrome"."""
+        known = _unique(list(_iter_materials(context)))
+        text = text.lower()
+        if any(_alias_material(word, known) == material for word in re.findall(r"[a-z0-9]+", text)):
+            return True
+        words = {re.sub(r"\s*\(.*?\)", "", material).lower(), _material_short_name(material).lower()}
+        return any(word and re.search(rf"\b{re.escape(word)}\b", text) for word in words)
+
+    def layer_from_answer(self, answer: str, layers: List[str], context: Dict) -> str:
+        """Return the one layer an answer picks, or "" when it is not that simple."""
+        if re.search(r"\d+\s*(nm|um|µm|μm|mm)\b", answer.lower()):
+            return ""
+        if len(layers) == 1 and re.fullmatch(r"\W*(yes|yeah|yep|ok|okay|sure|correct|right)\W*", answer.lower()):
+            return layers[0]
+        picked = [layer for layer in layers if self._names_material(answer, layer, context)]
+        return picked[0] if len(picked) == 1 else ""
+
+    def _use_materials_on_wafer(self, plan: Dict, user_request: str, context: Dict) -> List[str]:
+        """Point etch, strip, clean and bake steps at a layer that is really there.
+
+        The model sometimes writes a related material, such as Fused Silica for
+        glass. If the user named exactly one layer that is there and never
+        named the model's material, use the user's layer. Otherwise ask.
+        """
+        present = [str(name) for name in context.get("wafer_materials", []) or []]
+        if not present or plan["status"] != "ready":
+            return []
+
+        user_request = re.sub(r"\nQuestion about these steps: .*", "", user_request)
+
+        def named(material):
+            return self._names_material(user_request, material, context)
+
+        notes = []
+        for command in plan["commands"]:
+            material = command.get("material", "")
+            if command["action"] == "set_substrate":
+                substrate = str(context.get("substrate", "")).rsplit(" (", 1)[0]
+                present = [name for name in present if name != substrate] + [material]
+                continue
+            operation = command.get("operation")
+            if operation in {"Deposit", "Spincoating", "Bond"}:
+                present.append(material)
+            if operation not in {"Etch", "Strip material", "Clean / Surface prep", "Bake/Annealing"}:
+                continue
+            # Baking renames a layer, for example "Gold (annealed)".
+            if any(name.lower().startswith(material.lower()) for name in present):
+                continue
+            is_resist = re.compile(r"resist|^pr_|pmma", re.IGNORECASE).search
+            if is_resist(material) and any(map(is_resist, present)):
+                continue
+            layers = _unique(present)
+            choices = [name for name in layers if named(name) and not is_resist(name)]
+            if len(choices) == 1 and not named(material):
+                command["material"] = choices[0]
+                notes.append(
+                    f"{operation_label(operation)}: I used {choices[0]}, as you wrote. "
+                    f"There is no {material} on the wafer."
+                )
+                continue
+            # The plan is kept, so the answer only has to replace this layer.
+            command["layer_choices"] = layers
+            plan["status"] = "needs_clarification"
+            plan["missing"].append(
+                f"{material} isn’t on the wafer at the {operation_label(operation).lower()} step. "
+                + (f"Do you mean {layers[0]}?" if len(layers) == 1 else f"Which layer do you mean: {', '.join(layers)}?")
+            )
+        used = {command.get("material") for command in plan["commands"] if command["action"] != "add_material"}
+        plan["commands"] = [
+            command for command in plan["commands"]
+            if command["action"] != "add_material" or command.get("material") in used
+        ]
+        return notes
+
+    def preload(self, context: Dict = None) -> None:
+        """Load the model and process its instructions before the first request.
+
+        The runtime keeps the processed text, so a later request that starts
+        the same way only has to read what is new.
+        """
+        context = context if isinstance(context, dict) else {}
+        with self._model_lock:
+            model = self._load_model()
+            model.create_chat_completion(
+                messages=self._instruction_messages(
+                    COMMAND_SYSTEM_PROMPT, self._compose_command_prompt("", context)
+                ),
+                temperature=0.0,
+                max_tokens=1,
+            )
+
+    def shutdown(self) -> None:
+        """Stop any running generation and release the model."""
+        self._closing.set()
+        with self._model_lock:
+            model, self._model = self._model, None
+            if model is not None and hasattr(model, "close"):
+                model.close()
+
+    def _make_interruptible(self, model, batch_size: int):
+        """Let ``shutdown`` stop the model between batches of tokens."""
+        evaluate = model.eval
+
+        def evaluate_in_batches(tokens):
+            for start in range(0, len(tokens), batch_size):
+                if self._closing.is_set():
+                    raise RuntimeError("the assistant is closing")
+                evaluate(tokens[start:start + batch_size])
+
+        model.eval = evaluate_in_batches
 
     def _assistant_plan_is_usable(self, plan: Dict) -> bool:
         return (
@@ -197,15 +503,25 @@ class LocalStepPlanner:
             for cmd in commands
         )
 
+    @staticmethod
+    def _is_headless_session() -> bool:
+        platform = os.environ.get("QT_QPA_PLATFORM", "").split(":")[0].strip().lower()
+        return platform in {"offscreen", "minimal"}
+
     def _load_model(self):
+        if self._closing.is_set():
+            raise RuntimeError("the assistant is closing")
         if self._model is not None:
             return self._model
         if not self.model_exists():
             raise RuntimeError(f"missing model file: {os.path.basename(self.model_path)}")
 
-        # Metal can fail in headless/offscreen macOS contexts. Use CPU by
-        # default for reliability; advanced users can override this env var.
-        os.environ.setdefault("GGML_METAL_DEVICES", "-1")
+        # Metal can fail in headless/offscreen macOS contexts, so hide the GPU
+        # there. This must be set before llama_cpp loads; an existing value
+        # wins, so GGML_METAL_DEVICES=-1 forces CPU in a normal session too.
+        headless = self._is_headless_session()
+        if headless:
+            os.environ.setdefault("GGML_METAL_DEVICES", "-1")
 
         try:
             from llama_cpp import Llama
@@ -220,9 +536,39 @@ class LocalStepPlanner:
             "n_batch": 512,
             "verbose": False,
         }
-        self._model = Llama(**kwargs)
+        if headless:
+            self._model = Llama(**kwargs)
+        else:
+            try:
+                self._model = self._load_gpu_model(Llama, kwargs)
+            except Exception:
+                LOGGER.warning("GPU model load failed; using CPU", exc_info=True)
+                self._model = Llama(**kwargs, n_gpu_layers=0, offload_kqv=False)
+        self._make_interruptible(self._model, kwargs["n_batch"])
         self._load_error = ""
         return self._model
+
+    def _load_gpu_model(self, llama_class, kwargs: Dict):
+        """Offload every layer, then decode one token to prove the GPU works.
+
+        Builds without a GPU backend ignore the offload request and use CPU.
+        """
+        model = llama_class(**kwargs, n_gpu_layers=-1)
+        try:
+            model.eval([model.token_bos()])
+            model.reset()
+        except Exception:
+            model.close()
+            raise
+        return model
+
+    @staticmethod
+    def _instruction_messages(system_prompt: str, user_prompt: str) -> List[Dict]:
+        # Mistral has no system role and llama-cpp-python's "mistral-instruct"
+        # chat format silently drops system messages, so send one user turn.
+        return [
+            {"role": "user", "content": f"{system_prompt.strip()}\n\n{user_prompt.strip()}"}
+        ]
 
     def _mistral_prompt(self, system_prompt: str, user_prompt: str) -> str:
         return f"<s>[INST] {system_prompt.strip()}\n\n{user_prompt.strip()} [/INST]"
@@ -231,10 +577,7 @@ class LocalStepPlanner:
         model = self._load_model()
         prompt = self._compose_user_prompt(user_request, context)
 
-        messages = [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": prompt},
-        ]
+        messages = self._instruction_messages(SYSTEM_PROMPT, prompt)
 
         if hasattr(model, "create_chat_completion"):
             response = model.create_chat_completion(
@@ -266,18 +609,16 @@ class LocalStepPlanner:
     def _generate_command_json_with_model(self, user_request: str, context: Dict) -> str:
         model = self._load_model()
         prompt = self._compose_command_prompt(user_request, context)
-        messages = [
-            {"role": "system", "content": COMMAND_SYSTEM_PROMPT},
-            {"role": "user", "content": prompt},
-        ]
+        messages = self._instruction_messages(COMMAND_SYSTEM_PROMPT, prompt)
 
         if hasattr(model, "create_chat_completion"):
             response = model.create_chat_completion(
                 messages=messages,
                 temperature=0.0,
                 top_p=0.9,
-                max_tokens=max(self.max_tokens, 1100),
+                max_tokens=max(self.max_tokens, 2000),
                 stop=["</s>", "<|endoftext|>"],
+                response_format={"type": "json_object", "schema": COMMAND_RESPONSE_SCHEMA},
             )
             text = (
                 response.get("choices", [{}])[0]
@@ -406,6 +747,56 @@ class LocalStepPlanner:
             return json.loads(text[start:end + 1])
         raise ValueError("No JSON command object found")
 
+    @staticmethod
+    def _command_measure_um(command: Dict, name: str):
+        """Read a thickness or depth in µm.
+
+        The model copies the user's text, such as "50 nm", and the conversion
+        happens here. A plain ``*_um`` number is accepted as micrometers.
+        """
+        text = command.get(name)
+        if text is None:
+            return _coerce_float(command.get(f"{name}_um"))
+        # Models may write the Greek letter mu (U+03BC) for the micro sign.
+        text = _normalize_user_request(text).replace("\u03bc", "\u00b5")
+        if not text.startswith("calc:"):
+            return _extract_measure_um(text)
+
+        # The model's calculator call: lengths added or subtracted, each
+        # optionally multiplied or divided by a plain number.
+        term = rf"({_NUMBER_PATTERN})\s*({_UNIT_PATTERN})(?:\s*([*/])\s*({_NUMBER_PATTERN}))?"
+        expression = text[len("calc:"):].strip()
+        if not re.fullmatch(rf"{term}(?:\s*[-+]\s*{term})*", expression):
+            return None
+        total = 0.0
+        for sign, number, unit, operator, factor in re.findall(rf"([-+]?)\s*{term}", expression):
+            value = _unit_value_to_um(float(number), unit)
+            if operator == "*":
+                value *= float(factor)
+            elif operator == "/":
+                if float(factor) == 0:
+                    return None
+                value /= float(factor)
+            total += -value if sign == "-" else value
+        return round(total, 9)
+
+    @staticmethod
+    def _command_windows(command: Dict) -> List[Tuple[float, float]]:
+        """Read lithography windows from the user's words, such as "central window of 0.3"."""
+        text = command.get("window")
+        if text is None:
+            return _sanitize_windows(command.get("windows"))
+        text = _normalize_user_request(text)
+        centered = re.search(rf"\bcent(?:er|re)e?d?\s+(?:at|on)\s+({_NUMBER_PATTERN})", text, re.IGNORECASE)
+        if centered:
+            widths = re.findall(_NUMBER_PATTERN, text[:centered.start()] + text[centered.end():])
+            if len(widths) != 1:
+                return []
+            center, half = float(centered.group(1)), float(widths[0]) / 2.0
+            return _sanitize_windows([[center - half, center + half]])
+        # "window" gives the reader its context when only "0.2 to 0.4" was copied.
+        return _extract_lithography_windows(f"window {text}")
+
     def _sanitize_command_plan(self, plan: Dict, context: Dict) -> Dict:
         if not isinstance(plan, dict):
             raise ValueError("Invalid command plan")
@@ -445,7 +836,7 @@ class LocalStepPlanner:
                     missing.append("Which substrate material should I use?")
                     continue
                 cmd = {"action": "set_substrate", "material": material}
-                thickness = _coerce_float(raw.get("thickness_um"))
+                thickness = self._command_measure_um(raw, "thickness")
                 if thickness is not None:
                     cmd["thickness_um"] = thickness
                 commands.append(cmd)
@@ -477,19 +868,18 @@ class LocalStepPlanner:
                 cmd["material"] = ""
 
             if operation in {"Deposit", "Spincoating", "Bond"}:
-                thickness = _coerce_float(raw.get("thickness_um"))
+                thickness = self._command_measure_um(raw, "thickness")
                 if thickness is None or thickness <= 0:
                     missing.append(
-                        f"What thickness should I use for the {operation_label(operation).lower()} step? "
-                        "Include a unit."
+                        f"How thick should the {material} layer be? Include a unit, such as 50 nm."
                     )
                     continue
                 cmd["thickness_um"] = thickness
 
             if operation == "Etch":
-                depth = _coerce_float(raw.get("depth_um"))
+                depth = self._command_measure_um(raw, "depth")
                 if depth is None or depth <= 0:
-                    missing.append("What etch depth should I use? Include a unit.")
+                    missing.append(f"How deep should I etch the {material}? Include a unit, such as 50 nm.")
                     continue
                 cmd["depth_um"] = depth
                 mode = str(raw.get("etch_mode", "") or "").strip().lower()
@@ -503,9 +893,9 @@ class LocalStepPlanner:
                     str(raw.get("windowing_mode", "") or "").strip().lower() == "manual"
                     or _extract_lithography_manual_windowing(str(raw.get("method", "") or ""))
                 )
-                windows = _sanitize_windows(raw.get("windows"))
+                windows = self._command_windows(raw)
                 if not windows and not manual_windowing:
-                    missing.append("Which lithography windows should I use? Example: 0.35–0.65.")
+                    missing.append("How wide should the lithography window be? For example “central window of 0.4”, or “define the windows manually”.")
                     continue
                 cmd["windows"] = windows
                 if manual_windowing:

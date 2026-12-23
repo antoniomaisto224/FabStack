@@ -21,22 +21,18 @@ FabStack is a desktop application for designing semiconductor and microfabricati
    ```bash
    cd /path/to/FabStack
    ```
-3. Make the install script executable:
+3. Run the installation:
    ```bash
-   chmod +x install_mac.sh
+   bash install_mac.sh
    ```
-4. Run the installation:
+4. Start the application:
    ```bash
-   ./install_mac.sh
-   ```
-5. Start the application:
-   ```bash
-   ./run_mac.sh
+   bash run_mac.sh
    ```
 
 #### Windows
 
-1. Open PowerShell as Administrator
+1. Open PowerShell
 2. Navigate to the project directory:
    ```powershell
    cd C:\path\to\FabStack
@@ -103,9 +99,9 @@ Download the GGUF model file and place it in the project root directory.
 
 **Model name**: `Mistral-7B-Instruct-v0.3-IQ4_XS.gguf`
 
-**Download link**: https://huggingface.co/TheBloke/Mistral-7B-Instruct-v0.3-GGUF/resolve/main/Mistral-7B-Instruct-v0.3-IQ4_XS.gguf
+**Download link**: https://huggingface.co/bartowski/Mistral-7B-Instruct-v0.3-GGUF/resolve/main/Mistral-7B-Instruct-v0.3-IQ4_XS.gguf
 
-> **Note**: The model file is ~4 GB. Without it, FabStack will use its deterministic planner.
+> **Note**: The model file is ~4 GB. Without it, FabStack uses its built-in planner.
 
 ---
 
@@ -202,7 +198,6 @@ FabStack/
 │   ├── presentation/     # Qt window, dialogs, and UI components
 │   ├── config/           # Shared visualization configuration
 │   └── assets/           # Default assets and UI images
-├── fabstack-web/          # Web-based viewer/server (optional)
 ├── tests/                # Unit, regression, and stress tests
 ├── docs/                 # Documentation
 ├── app.py                # Main entry point
@@ -218,7 +213,7 @@ FabStack/
 
 ## License
 
-This project is provided as-is for semiconductor and microfabrication process design.
+FabStack is released under the [MIT License](LICENSE).
 
 ---
 

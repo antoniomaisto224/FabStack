@@ -607,7 +607,7 @@ class MainWindow(
         layout.setSpacing(8)
 
         self.visual_adjustment_notice_label = QLabel(
-            "Custom display heights are active. Physical dimensions are unchanged.",
+            "Custom display heights are active.",
             self.visual_adjustment_notice_overlay,
         )
         self.visual_adjustment_notice_label.setWordWrap(True)
@@ -1677,7 +1677,7 @@ class MainWindow(
             ),
             "etch_mode": "isotropic" if getattr(self, "current_etch_mode", "anisotropic") == "isotropic" else "anisotropic",
             "temperature": float(self.temp_spin.value()),
-            "time": float(self.exposure_spin.value()),
+            "time": self._process_time_s(),
         }
         params = {}
         for name, widget in getattr(self, "custom_param_widgets", {}).items():
@@ -1745,9 +1745,7 @@ class MainWindow(
             self.temp_spin.setValue(t_val)
 
         if "time" in cleaned:
-            e_val = float(cleaned["time"])
-            e_val = max(self.exposure_spin.minimum(), min(self.exposure_spin.maximum(), e_val))
-            self.exposure_spin.setValue(e_val)
+            self._set_process_time_s(float(cleaned["time"]))
 
         params = cleaned.get("params", {})
         if isinstance(params, dict):

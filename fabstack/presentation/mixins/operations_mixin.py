@@ -740,13 +740,66 @@ class OperationsMixin:
         return np.ones(w, dtype=bool)
 
     # ---------- helpers ----------
+    # Time is always stored in seconds, in recipes too. The field and the step
+    # titles use the unit chosen in Parameters.
+    _TIME_UNITS = {"s": 1.0, "min": 60.0, "h": 3600.0}
+    _TIME_UNIT_NAMES = {
+        "": "s", "s": "s", "sec": "s", "second": "s",
+        "min": "min", "minute": "min", "h": "h", "hr": "h", "hour": "h",
+    }
+
+    @classmethod
+    def _known_time_unit(cls, unit: str) -> str:
+        """Return "s", "min" or "h", or "" for anything else."""
+        text = str(unit or "").strip().lower().rstrip(".")
+        return cls._TIME_UNIT_NAMES.get(text) or cls._TIME_UNIT_NAMES.get(text.rstrip("s"), "")
+
+    def _parameter_entry(self, name: str):
+        for entry in getattr(self, "parameter_classes", []):
+            if str(entry.get("name", "")).strip().lower() == name.strip().lower():
+                return entry
+        return None
+
+    def _sync_time_unit(self) -> str:
+        """Show Time in the chosen unit without changing the time itself."""
+        current = getattr(self, "_shown_time_unit", "s")
+        entry = self._parameter_entry("time")
+        unit = current if entry is None else self._known_time_unit(entry.get("unit", "")) or "s"
+        if unit != current:
+            seconds = self.exposure_spin.value() * self._TIME_UNITS[current]
+            self._shown_time_unit = unit
+            self.exposure_spin.setDecimals(1 if unit == "s" else 3)
+            self.exposure_spin.setRange(0.0, max(10000.0, seconds / self._TIME_UNITS[unit]))
+            self.exposure_spin.setSuffix(f" {unit}")
+            self.exposure_spin.setValue(seconds / self._TIME_UNITS[unit])
+            self.time_label.setText(f"Time ({unit}):")
+        return unit
+
+    def _process_time_s(self) -> float:
+        unit = self._sync_time_unit()
+        return float(self.exposure_spin.value()) * self._TIME_UNITS[unit]
+
+    def _set_process_time_s(self, seconds: float):
+        unit = self._sync_time_unit()
+        self.exposure_spin.setValue(float(seconds) / self._TIME_UNITS[unit])
+
+    def _format_time_s(self, seconds: float) -> str:
+        if seconds <= 0.0:
+            return ""
+        unit = self._sync_time_unit()
+        value = seconds / self._TIME_UNITS[unit]
+        text = f"{value:.1f}" if unit == "s" else f"{value:.3f}".rstrip("0").rstrip(".")
+        return f"{text} {unit}"
+
     def format_temp(self):
         t = self.temp_spin.value()
         return f"{t:.1f} °C" if abs(t) > 0.0 else ""
 
     def format_exposure(self):
-        e = self.exposure_spin.value()
-        return f"{e:.1f} s" if e > 0.0 else ""
+        # A removed Time parameter must not leave its old value in step titles.
+        if self._parameter_entry("time") is None:
+            return ""
+        return self._format_time_s(self._process_time_s())
 
     def format_um_value(self, value):
         try:
@@ -907,7 +960,7 @@ class OperationsMixin:
                 temp_str = ""
             if "time_s" in value_overrides:
                 time_value = overridden_float("time_s", 0.0)
-                expo_str = f"{time_value:.1f} s" if time_value > 0.0 else ""
+                expo_str = self._format_time_s(time_value)
             else:
                 expo_str = ""
         else:
@@ -1720,8 +1773,24 @@ class OperationsMixin:
             QMessageBox.warning(self, "Name required", "Enter a parameter name.")
             return
 
-        entry = {"name": name, "unit": unit}
-        self.parameter_classes.append(entry)
+        if name.lower() == "time":
+            known = self._known_time_unit(unit)
+            if not known:
+                QMessageBox.warning(self, "Unknown unit", "Use s, min, or h for Time.")
+                return
+            unit = known
+        elif name.lower() == "temperature":
+            if unit.lower().strip("°º ") not in {"", "c"}:
+                QMessageBox.warning(self, "Unknown unit", "Temperature is always in °C.")
+                return
+            unit = "°C"
+
+        # Adding a parameter that is already there changes its unit.
+        existing = self._parameter_entry(name)
+        if existing is not None:
+            existing["unit"] = unit
+        else:
+            self.parameter_classes.append({"name": name, "unit": unit})
 
         self.refresh_parameter_classes_ui()
 
@@ -1776,6 +1845,7 @@ class OperationsMixin:
                 w.deleteLater()
 
         self.custom_param_widgets = {}
+        self._sync_time_unit()
 
         # Build entries from parameter_classes
         entries = []

@@ -1839,13 +1839,13 @@ class ArchitectureContractTests(unittest.TestCase):
         )
         self.assertEqual(
             hashlib.sha256(planner_class_source.encode("utf-8")).hexdigest(),
-            "9c96ff69f329d3fac4a08708b4bd1bef16d2e15a56ec5dd4cae30e345857095b",
+            "afa051589f00640709f3fc81177f0e3d3b4abac579f3f5b1d8b42f76bfcfac71",
         )
         self.assertEqual(
             hashlib.sha256(
                 ast.dump(planner_class, include_attributes=False).encode("utf-8")
             ).hexdigest(),
-            "5f1f3011356a60bfb9926cc677a6e9387f04ce2a7a4aefd3a9c240056e0f4279",
+            "90443f2d65ee093e227352f59a5a72de14496244630ea10c417e7f3804f59d73",
         )
 
         prompt_path = package_root / "assistant" / "prompts.py"
@@ -1864,9 +1864,9 @@ class ArchitectureContractTests(unittest.TestCase):
                 "c9f707199def5ece8c82362ab1926910b79ea0c25d3a4169720f324154d82bcf",
             ),
             "COMMAND_SYSTEM_PROMPT": (
-                "1d863d5e0c8b105ae5a4d5fda18e3cf476fe0e40c967c5e7dc59a4660ac0dfdc",
-                "789b10e046d67c5faec340455a63adef0558c4eeb85106597bd38b17f88cf25e",
-                "2fcc1dc2ed70c49598a020027c24902933c9cde5450ae64333bb88a693d8fd45",
+                "2e584fcdc741efbec007366608004b1958e8b3617990302980daecb1ed2b7ae4",
+                "785f7e6b084fdcea2c1c1b65500705d953a1d928cca46e45c94fe47600a85f7e",
+                "23e77902ba6aae565323bcae5dc658f63b38c259e765a65dc7ccd2290d07f5e0",
             ),
         }
         prompt_assignments = {
@@ -2425,7 +2425,7 @@ def _apply_process_step_to_current_xsec(self, step: dict) -> bool:
                     "utf-8"
                 )
             ).hexdigest(),
-            "99981661fd268f4c9394293c1815135fb0bc264b232a64dfa25e8cae5d30cc23",
+            "f5cb94107a09fb649c46046e5d195a662a89b33ceba67da9fdaaa100035cac4d",
         )
         lithography_branch = operation_branch(
             restored_apply_operation,
@@ -2464,7 +2464,7 @@ else:
                     "utf-8"
                 )
             ).hexdigest(),
-            "444c4ba11cac9a739e66614e8aacd378128d188e4b07fd20d9a2c9aad6110ada",
+            "b61d749d51b4ffb5c80649f0167e128e961ac1a4ec96c647920203c1f495cca2",
         )
         bake_branch = operation_branch(restored_apply_operation, "Bake/Annealing")
         bake_assignment_index = next(
@@ -2509,7 +2509,7 @@ self.xsec.grid = grid
                     "utf-8"
                 )
             ).hexdigest(),
-            "0289187753841c3aafa65de6e276012b233318f833dadf34a3d7ebcdfcc71465",
+            "720bf7e97e4f382f9b822e29b06e9549b04a35394aa642c682ad9352a9653e62",
         )
         etch_branch = operation_branch(restored_apply_operation, "Etch")
         positive_depth_branch = next(
@@ -2550,7 +2550,7 @@ self.xsec.grid = grid
                     "utf-8"
                 )
             ).hexdigest(),
-            "3e1f47149018f896245a8ba8d9b87bd361beba61c6c52e5004ddf2d46fdfca53",
+            "77de97ce7985a0e790faf381355be8d6d35a7d3704982a88217e1b31cbf25636",
         )
         ui_old_equivalents = {
             "Deposit": "self.xsec.deposit_physical(mat_index, float(thick_um))",
@@ -2576,7 +2576,7 @@ self.xsec.grid = grid
                     "utf-8"
                 )
             ).hexdigest(),
-            "86d6351b012c7de59a754e7ddf05165bfb76c662e54f15bf1178605205084fd4",
+            "14e386b9560c325e7ae9d95231a48c172fdfc1acae8e20db6e47adb740c48bc9",
         )
 
         execution_path = package_root / "operations" / "execution.py"
@@ -2770,8 +2770,8 @@ else:
         assistant_lines = assistant_source.splitlines(keepends=True)
         frozen_assistant_functions = {
             "_run_assistant_command_sequence": (
-                "3bd53882841b974e8ee8547ae4e45effaa3e7847d7aec9c5e41382ce973ee1d6",
-                "ac1859fd0042707aee9ef69bba75ae777f6a71cbbdc2f05f646afe3c304892db",
+                "0004bf980418ca5e09d640babb022e1a4532ce445458fc0706f558eba4697a1a",
+                "395b6bde73ba25d7e3bd8d5d920e2d0a6ac16643f3b9b31a3660b0b1eb87280f",
             ),
             "_assistant_command_is_manual_lithography": (
                 "9cab21e0fb579ca1e7a73ac7c6f39703eacf6138e29c0b5eb004dde00c23c53d",
@@ -2794,16 +2794,16 @@ else:
                 "818b098777896d3690ac087b772255e2af3f0b208431ee325a73ab1ce764192d",
             ),
             "_execute_assistant_command": (
-                "713d637ad128b74e79cd9b7b0370ff6ac135f68726414f585adf311a23bf3b70",
-                "82fa040deb8eae0dfe331a2664fb49afaa0a120e74fb770c24fab8a4df9bc026",
+                "f8685372c05f6ab3590a61677cfbd30ae6b7944b69d49363a7e3bb694e1ca575",
+                "03caefd8eb6c1b9b80f0d951ec63591c45befb2645bdba3979c69b8d3eefc790",
             ),
             "_validate_assistant_commands": (
                 "3ce23d27fa0bb412f5bed3aae23ec0725d1ae8dc1266b327e04f6e7de02532f8",
                 "1109818c6ce64aee5b9010a189b88fcc67204517222fe7c3ed4ce2154ba61a35",
             ),
             "_assistant_runtime_material_for_operation": (
-                "621eb3512a40a3074ffeafd3f8b8880b8a5752edb1b007b882e7dccd0a7cd730",
-                "fbd6b67d22c32d3b5c975a4c1ff2e2127a88b1b41ffea775eae7bf8e5a287c1f",
+                "e2a723127d0805ae0991ad88ff2d4a88f2f6a2253568e984964e0b799ae1c9a9",
+                "a6e246a0cab2db03edbf5b3186671557abd1f7f2ba06cc4bdc141f46e293a823",
             ),
         }
         for function_name, (

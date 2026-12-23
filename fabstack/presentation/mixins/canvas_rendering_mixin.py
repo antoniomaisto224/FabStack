@@ -780,35 +780,6 @@ class CanvasRenderingMixin:
         )
         ax.axis("off")
 
-        if main_axis:
-            feature_factor = self._feature_scale_factor_clamped()
-            feature_name = (
-                self._feature_emphasis_name(feature_factor)
-                if hasattr(self, "_feature_emphasis_name")
-                else "Balanced" if abs(feature_factor - 0.5) <= 1e-9
-                else "Compact" if abs(feature_factor - 0.25) <= 1e-9
-                else "Expanded" if abs(feature_factor - 1.0) <= 1e-9
-                else "Custom"
-            )
-            ax.text(
-                0.012,
-                0.985,
-                f"Display detail: {feature_name} · physical dimensions unchanged",
-                transform=ax.transAxes,
-                ha="left",
-                va="top",
-                fontsize=7.5,
-                color="#64748b",
-                bbox={
-                    "boxstyle": "round,pad=0.28",
-                    "facecolor": "#f8fafc",
-                    "edgecolor": "#cbd5e1",
-                    "alpha": 0.9,
-                    "linewidth": 0.7,
-                },
-                zorder=12,
-            )
-
         # Lithography visual aid: show only explicit window list (no stale fallback).
         if main_axis and self._is_lithography_selected():
             y0, hh = self._scaled_stack_vertical_span(draw_grid, scale)

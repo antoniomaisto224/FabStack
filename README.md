@@ -1,162 +1,167 @@
 # FabStack
 
-FabStack is a desktop application for designing semiconductor and
-microfabrication process flows as physically dimensioned 2D cross-sections.
-The process engine retains exact dimensions in micrometers while the renderer
-uses a shared adaptive scale so nanometer films and wafer-scale structures can
-remain visible in the same view.
+**Design semiconductor and microfabrication process flows, and see the 2D cross-section after every step.**
 
+![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue)
+![Platform: macOS and Windows](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows-lightgrey)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
-## Capabilities
+![FabStack showing a gold and chromium lift-off on a glass wafer](docs/images/fabstack-main-window.png)
 
-- Deposit, spin-coat, bond, etch, strip, lift-off, bake, lithography, and flip
-- Anisotropic and isotropic etch geometry
-- Multi-wafer structural provenance and planarizer-aware rendering
-- Process history, undo/redo, multi-project tabs, autosave, and `.fab` files
-- Image, process-flow, and Word exports
-- Deterministic process-command planning with optional local GGUF inference
+FabStack is a free, open-source desktop app for cleanroom users, students and
+researchers. Build a process step by step, or describe it in plain English and
+let the assistant prepare the steps. It keeps every dimension exact in
+micrometers, and scales the drawing so that nanometer films stay visible on a
+wafer that is hundreds of micrometers thick.
 
-## Architecture
+## What you can do
 
-Production code lives under the `fabstack` package and is grouped by
-responsibility:
+- **Simulate the common steps:** deposit, spin coat, bond, lithography, etch
+  (anisotropic and isotropic), strip, lift-off, bake and flip.
+- **Go back and forth:** step through the process history, with undo and redo.
+- **Work on several processes** in tabs, with autosave and `.fab` files.
+- **Export** images, complete process flows and Word documents.
+- **Describe a process in words** with Fabrix, the built-in assistant.
 
-- `fabstack/domain/` owns physical geometry and material provenance.
-- `fabstack/persistence/` provides validated loading and atomic saving.
-- `fabstack/assistant/` contains deterministic and optional local-model planning.
-- `fabstack/materials/` owns chemistry labels and material-library validation.
-- `fabstack/presentation/` contains the Qt window, dialogs, and behavior mixins.
-- `fabstack/config/` is the source of shared visualization limits.
-- `fabstack/assets/` contains installed defaults and UI images.
+## Quick start
 
-The small modules at the repository root are compatibility facades for older
-imports and existing developer commands. New code should import from
-`fabstack.*`. See [the architecture guide](docs/ARCHITECTURE.md) for dependency
-rules and a package map.
-
-Display scaling never changes the physical process state. Main-canvas views,
-exports, picking, and history rendering all consume the same display mapping.
-
-## Quick Start with Colab
-
-Not ready to install? Try FabStack in your browser with Google Colab:
-
-[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/antoniomaisto224/FabStack/blob/main/FabStack_Quick_Start_Colab.ipynb)
-
-The notebook installs everything in about a minute, then offers:
-
-- **The full desktop app in your browser**, streamed from Colab through a virtual display (noVNC)
-- **A Python API** for scripting process flows and rendering cross-sections inline
-- **A point-and-click builder** for adding steps without code
-- **Upload and download of `.fab` files**, which open in the desktop app
-
-Files made in Colab are deleted when the runtime shuts down, so download what you want to keep.
-
-## Development setup
-
-FabStack requires Python 3.10 or newer. It runs on macOS and Windows.
-
-macOS:
+You need [Python 3.10 or newer](https://www.python.org/downloads/). Download
+FabStack with **Code → Download ZIP**, or clone it:
 
 ```bash
-./install_mac.sh
-./run_mac.sh
+git clone https://github.com/antoniomaisto224/FabStack.git
+cd FabStack
 ```
 
-Windows (PowerShell):
+**macOS**
+
+```bash
+bash install_mac.sh
+bash run_mac.sh
+```
+
+**Windows (PowerShell)**
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File install_windows.ps1
 powershell -ExecutionPolicy Bypass -File run_windows.ps1
 ```
 
-Equivalent manual setup:
+For a manual setup or help with problems, see the
+[installation guide](INSTALLATION_GUIDE.md).
+
+## Fabrix, the process assistant
+
+![Fabrix turning a written request into a process plan](docs/images/fabrix-assistant.png)
+
+Press the **Ai** button and describe the process in order. For example:
+
+> On a 525 µm glass wafer, spin 2 µm SU-8 and open a central window of 0.4.
+> Etch 300 nm of the glass, deposit 15 nm chrome and fill the rest of the
+> etched depth with gold. Then lift off.
+
+Fabrix prepares the steps, does the unit conversions, and asks when something
+is missing or doesn't match your request. Nothing changes until you press
+**Apply plan**. Always read the plan first, because the assistant can make
+mistakes.
+
+### Add the AI model (optional)
+
+Fabrix works without any download, using simple built-in rules. For freer
+language, add a local AI model. It runs entirely on your computer, so your
+processes are not sent anywhere.
+
+1. **Download the model** (3.9 GB):
+   **[Mistral-7B-Instruct-v0.3-IQ4_XS.gguf](https://huggingface.co/bartowski/Mistral-7B-Instruct-v0.3-GGUF/resolve/main/Mistral-7B-Instruct-v0.3-IQ4_XS.gguf)**
+   from [bartowski on Hugging Face](https://huggingface.co/bartowski/Mistral-7B-Instruct-v0.3-GGUF).
+2. **Move the file into the FabStack folder**, next to `app.py`. Keep its name.
+3. **Install the AI runtime** from the FabStack folder:
+
+   macOS:
+
+   ```bash
+   ./venv/bin/python -m pip install "llama-cpp-python>=0.3,<0.4"
+   ```
+
+   Windows:
+
+   ```powershell
+   .\venv\Scripts\python -m pip install "llama-cpp-python>=0.3,<0.4"
+   ```
+
+   This may compile the runtime, which needs a C++ compiler: run
+   `xcode-select --install` on macOS, or install the Visual Studio Build Tools
+   on Windows.
+4. **Restart FabStack** and open Fabrix. Wait for "Loading AI model…" to change
+   to "Ready".
+
+On an Apple M4 with 16 GB of memory, loading takes about 30 seconds and most
+plans take 5 to 35 seconds.
+
+## Good to know
+
+- FabStack draws the geometry of a process. It doesn't model chemistry, etch
+  rates or process yield, and it doesn't replace cleanroom or safety advice.
+- Your materials and presets are stored outside the project folder:
+  - macOS: `~/Library/Application Support/FabStack`
+  - Windows: `%APPDATA%\FabStack`
+  - Linux: `${XDG_DATA_HOME:-~/.local/share}/FabStack`
+
+  Set `FABSTACK_DATA_DIR` to use another location.
+
+## Contributing
+
+Found a bug, or missing a process step?
+[Open an issue](https://github.com/antoniomaisto224/FabStack/issues). If the
+problem is with Fabrix, include your request and the plan it gave.
+
+<details>
+<summary><b>For developers: code structure, tests and release builds</b></summary>
+
+### Code structure
+
+The code lives in the `fabstack` package:
+
+| Folder | Contents |
+| --- | --- |
+| `domain/` | Physical geometry and where each material came from |
+| `operations/` | The process steps |
+| `rendering/` | Display scaling and drawing |
+| `presentation/` | Qt windows and dialogs |
+| `assistant/` | Built-in planner and local AI model |
+| `materials/` | Chemistry labels and the material library |
+| `persistence/` | Loading and saving `.fab` files |
+
+The small modules in the main folder keep older imports working. New code
+should import from `fabstack.*`. See the
+[architecture guide](docs/ARCHITECTURE.md) for details.
+
+### Tests
 
 ```bash
-python3 -m venv venv
-source venv/bin/activate      # Windows: venv\Scripts\activate
-python -m pip install -r requirements.txt
-python app.py
+QT_QPA_PLATFORM=offscreen ./venv/bin/python -m unittest discover -s tests -t .
+QT_QPA_PLATFORM=offscreen ./venv/bin/python dimension_preservation_validation.py
+QT_QPA_PLATFORM=offscreen ./venv/bin/python llm_planner_stress_test.py --mock-qwen --ui-validate
 ```
 
-The optional local assistant expects
-`Mistral-7B-Instruct-v0.3-IQ4_XS.gguf` in the project/application bundle. If
-the model or `llama-cpp-python` is unavailable, FabStack uses its deterministic
-planner. Install the optional runtime for local development with:
+With the model installed, every plan comes from the model.
+`FABSTACK_BUILTIN_PLANNER=1` uses the built-in planner together with the model.
 
-```bash
-python -m pip install "llama-cpp-python>=0.3,<0.4"
-```
+### Release builds
 
-## Verification
+- **macOS:** `./build_mac_app.sh` creates `dist/FabStack.app` and
+  `dist/FabStack.dmg`. Public distribution also needs Apple Developer ID
+  signing and notarization.
+- **Windows:** `powershell -ExecutionPolicy Bypass -File build_windows.ps1`
+  creates `dist/FabStack/` and, with
+  [Inno Setup](https://jrsoftware.org/isdl.php) installed,
+  `dist/FabStack-Setup.exe`. This must run on Windows.
 
-Run focused product invariants:
+The AI model isn't bundled. Set `FABSTACK_BUNDLE_MODEL=1` to include it.
 
-```bash
-PYTHONDONTWRITEBYTECODE=1 ./venv/bin/python -m unittest discover -s tests -v
-```
+</details>
 
-Run the full physical/rendering validation suite:
+## License
 
-```bash
-PYTHONDONTWRITEBYTECODE=1 \
-QT_QPA_PLATFORM=offscreen \
-MPLCONFIGDIR=/private/tmp/fabstack-mpl \
-./venv/bin/python dimension_preservation_validation.py
-```
-
-Validation artifacts are written to a temporary directory and do not modify
-the repository. Run the deterministic planner/UI suite with:
-
-```bash
-PYTHONDONTWRITEBYTECODE=1 \
-QT_QPA_PLATFORM=offscreen \
-./venv/bin/python llm_planner_stress_test.py --mock-qwen --ui-validate
-```
-
-## User data
-
-Editable materials and application-wide presets are stored outside the app
-bundle:
-
-- macOS: `~/Library/Application Support/FabStack`
-- Linux: `${XDG_DATA_HOME:-~/.local/share}/FabStack`
-- Windows: `%APPDATA%\FabStack`
-
-Set `FABSTACK_DATA_DIR` to override that location for tests or managed
-deployments. Bundled defaults are copied on first use.
-
-## Release builds
-
-FabStack is distributed as a self-contained desktop application on both
-platforms, not as a pip package or console script. The Python project
-metadata is used to declare and verify dependencies for development and
-release builds. The local GGUF model is excluded by default on both
-platforms (the app falls back to its deterministic planner); opt in with
-`FABSTACK_BUNDLE_MODEL=1` if you want it bundled.
-
-### macOS
-
-```bash
-./build_mac_app.sh
-```
-
-The script creates `dist/FabStack.app` and `dist/FabStack.dmg`, including the
-application icon and all required UI/default-data assets. Public distribution
-should additionally use Apple Developer ID signing and notarization.
-
-### Windows
-
-PyInstaller does not cross-compile, so this must run on an actual Windows
-machine (or VM) with Python 3.10+ on `PATH` and
-[Inno Setup](https://jrsoftware.org/isdl.php) installed:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File build_windows.ps1
-```
-
-The script creates `dist/FabStack/` (the PyInstaller build) and
-`dist/FabStack-Setup.exe` (an Inno Setup installer with a Start Menu shortcut,
-optional desktop shortcut, and uninstaller). If Inno Setup isn't installed,
-the PyInstaller build still succeeds and `dist/FabStack/FabStack.exe` can be
-zipped and distributed manually.
+FabStack is released under the [MIT License](LICENSE). The AI model is a
+separate download with its own license; see its Hugging Face page.
