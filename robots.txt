@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://fabstack.eu/sitemap.xml

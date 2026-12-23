@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FabStack: free software for microfabrication process flows and cross-sections</title>
+<meta name="description" content="FabStack is a free, open-source desktop app for designing semiconductor and microfabrication process flows. See the 2D cross-section after every deposition, lithography, etch and lift-off step.">
+<link rel="canonical" href="https://fabstack.eu/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0b2b4f">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="FabStack">
+<meta property="og:url" content="https://fabstack.eu/">
+<meta property="og:title" content="FabStack: see your chip process, layer by layer">
+<meta property="og:description" content="Free desktop app for designing microfabrication process flows, with a 2D cross-section after every step.">
+<meta property="og:image" content="https://fabstack.eu/images/fabstack-main-window.png">
+<meta property="og:image:alt" content="FabStack showing a gold and chromium lift-off on a glass wafer">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"FabStack","url":"https://fabstack.eu/","applicationCategory":"DesignApplication","applicationSubCategory":"Microfabrication process design","operatingSystem":"macOS, Windows","isAccessibleForFree":true,"license":"https://opensource.org/license/mit","description":"Free, open-source desktop app for designing semiconductor and microfabrication process flows as 2D cross-sections.","image":"https://fabstack.eu/images/fabstack-main-window.png","downloadUrl":"https://github.com/antoniomaisto224/FabStack/archive/refs/heads/main.zip","sameAs":"https://github.com/antoniomaisto224/FabStack","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}
+</script>
+<style>
+:root{--ink:#071d36;--navy:#0e4c8a;--sky:#4a95da;--green:#6bbf92;--gold:#eeb71b;--text:#3b4f64;--head:#0b2b4f;--line:#dbe5ee;--tint:#f2f6fa;--glass:#a7d3e8;--chrome:#7d8794;--resist:#e08a76}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{margin:0;background:#fff;color:var(--text);font:1.0625rem/1.6 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+h1,h2,h3{color:var(--head);line-height:1.12;text-wrap:balance;margin:0}
+h1{font-size:clamp(2.5rem,5.6vw,4.4rem);letter-spacing:-.035em;font-weight:780}
+h2{font-size:clamp(1.9rem,3.8vw,2.9rem);letter-spacing:-.025em;font-weight:750;max-width:20ch}
+h3{font-size:1.12rem;letter-spacing:-.005em}
+p{margin:.9em 0;max-width:60ch}.lead{font-size:1.2rem}
+a{color:var(--navy)}:focus-visible{outline:3px solid var(--gold);outline-offset:3px;border-radius:5px}
+.dark{background:var(--ink);color:#c3d3e3}.dark h1,.dark h2,.dark h3{color:#fff}.dark a{color:#9fd0f7}
+.top{position:relative;overflow:hidden;background:radial-gradient(60% 70% at 82% 38%,#124a80 0,transparent 70%),var(--ink)}
+header .wrap{display:flex;align-items:center;gap:30px;min-height:84px}
+.brand{display:flex;align-items:center;gap:11px;font-weight:780;font-size:1.4rem;letter-spacing:-.02em;text-decoration:none;color:#fff!important;margin-right:auto}
+.brand svg{height:36px;width:auto}.brand b{color:var(--green);font-weight:inherit}
+nav{display:flex;gap:26px}nav a{color:#dbe7f2!important;text-decoration:none;font-weight:550;padding:10px 0}nav a:hover{color:#fff!important;text-decoration:underline;text-underline-offset:6px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:60px;align-items:center;padding-top:48px;padding-bottom:96px}
+.btns{display:flex;flex-wrap:wrap;gap:14px;margin:32px 0 16px}
+.btn{display:inline-block;padding:15px 26px;border-radius:10px;font-weight:680;text-decoration:none;border:2px solid transparent}
+.btn.main{background:var(--gold);color:#1d1600!important}.btn.main:hover{background:#ffcd3c}
+.btn.alt{border-color:#466a8f;color:#fff!important}.btn.alt:hover{border-color:#fff}
+.small{font-size:.97rem}
+.sim{border-radius:18px;overflow:hidden;background:#0d2b4c;border:1px solid #24486d;box-shadow:0 30px 80px rgba(0,0,0,.4)}
+.sim svg{display:block;width:100%;height:auto}.sim rect{transition:opacity .45s}
+.legend{display:flex;flex-wrap:wrap;gap:6px 20px;padding:13px 22px;border-block:1px solid #24486d;font-size:.92rem}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px;background:var(--c)}
+.steps{list-style:none;margin:0;padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:2px 8px}
+.steps button{width:100%;min-height:44px;text-align:left;font:inherit;font-size:.97rem;color:#d6e3ef;background:none;border:0;border-radius:8px;padding:9px 12px;cursor:pointer}
+.steps button:hover{background:#163a61}.steps button[aria-current]{background:#fff;color:var(--head);font-weight:620}
+.steps i{font-style:normal;display:inline-block;width:1.5em;opacity:.65;font-variant-numeric:tabular-nums}
+.note{margin:0;padding:0 24px 18px;font-size:.9rem;max-width:none;color:#a5bad0}
+section{padding:104px 0}
+.ops{list-style:none;margin:52px 0 0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:36px 22px}
+.ops svg{display:block;width:100%;height:auto;background:var(--tint);border-radius:12px;margin-bottom:16px;transition:background .2s}.ops li:hover svg{background:#e3edf6}
+.ops p{margin:.35em 0 0;font-size:.97rem;line-height:1.5}
+.tint{background:var(--tint)}
+.shot{display:block;width:100%;height:auto;border-radius:14px;box-shadow:0 26px 70px rgba(7,29,54,.24)}
+.wide{margin-top:52px}
+.feats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:36px;margin-top:60px}
+.feats h3{padding-top:16px;border-top:4px solid var(--c)}.feats div:nth-child(1){--c:var(--navy)}.feats div:nth-child(2){--c:var(--sky)}.feats div:nth-child(3){--c:var(--green)}.feats div:nth-child(4){--c:var(--gold)}
+.feats ul{list-style:none;margin:12px 0 0;padding:0}.feats li{padding:7px 0;line-height:1.45}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:68px;align-items:center}
+.chat{background:#0d2b4c;border:1px solid #24486d;border-radius:18px;padding:26px;display:grid;gap:14px;font-size:1rem;line-height:1.5}
+.chat div{border-radius:14px;padding:14px 18px;max-width:88%}.chat .me{background:var(--sky);color:#04182c;justify-self:end;border-bottom-right-radius:4px}.chat .fx{background:#173d66;color:#e6eff8;justify-self:start;border-bottom-left-radius:4px}
+.chat ol{margin:6px 0 0;padding-left:1.4em}.chat strong{color:#fff}
+.wide{margin-top:52px!important}.paper{background:#fff;border-radius:14px;padding:30px;box-shadow:0 26px 70px rgba(7,29,54,.16)}.paper img{display:block;width:100%;height:auto}figure{margin:0}figcaption{margin-top:20px;font-size:.93rem}
+.install{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;margin-top:36px}
+pre{margin:14px 0 0;padding:18px 20px;border-radius:12px;background:var(--ink);color:#e8f1f8;font:.92rem/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.faq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:60px}
+details{border-top:1px solid var(--line)}details:last-child{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;padding:20px 0;font-weight:650;color:var(--head);font-size:1.1rem}details p{margin:0 0 22px}
+footer{padding:44px 0}footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px}footer span{margin-right:auto}
+@media(max-width:1000px){.ops{grid-template-columns:repeat(3,minmax(0,1fr))}.feats{grid-template-columns:1fr 1fr}}
+@media(max-width:860px){.hero,.split,.install,.faq{grid-template-columns:minmax(0,1fr);gap:44px}.hero{padding-top:20px;padding-bottom:64px}section{padding:72px 0}}
+@media(max-width:560px){.wrap{padding:0 18px}header .wrap{gap:18px;min-height:72px}nav{gap:18px}nav .opt{display:none}.steps{grid-template-columns:1fr}.ops{grid-template-columns:1fr 1fr;gap:28px 16px}.feats{grid-template-columns:1fr}.paper,.chat{padding:16px}.chat div{max-width:96%}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div class="top dark">
+<header><div class="wrap"><a class="brand" href="#top"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="110 200 566 588"><path fill="#3f86cc" d="M242 212H581c0 60-36 106-86 106H347q-14 0-14 14v22h-65v-22q0-14-14-14h-50v-68q0-38 38-38z"/><path fill="#4a95da" d="M204 335h49v18q0 17 17 17h61q17 0 17-17v-18h63v78H204z"/><path fill="#6bbf92" d="M204 430h46v35h38v-35h40v35h38v-35h170v66q0 16-16 16H352c-26 0-16 37-45 37s-19-37-45-37h-58z"/><path fill="#eeb71b" d="M204 530h54c24 0 14 35 49 35s25-35 49-35h55v48q0 16-16 16H204z"/><path fill="#3f86cc" d="M204 609h88q44 0 44 44v80q0 44-44 44h-88z"/></svg>
+<span>Fab<b>Stack</b></span></a>
+<nav aria-label="Main"><a class="opt" href="#steps">Steps</a><a class="opt" href="#features">Features</a><a class="opt" href="#assistant">Assistant</a><a href="#install">Install</a><a href="https://github.com/antoniomaisto224/FabStack">GitHub</a></nav></div></header>
+<div id="top" class="wrap hero"><div>
+<h1>See your chip process, layer by layer</h1>
+<p class="lead">FabStack is a free desktop app for designing semiconductor and microfabrication process flows. Add a step, and see the cross-section it leaves on the wafer.</p>
+<div class="btns"><a class="btn main" href="https://github.com/antoniomaisto224/FabStack/archive/refs/heads/main.zip">Download FabStack</a><a class="btn alt" href="https://github.com/antoniomaisto224/FabStack">View on GitHub</a></div>
+<p class="small">For macOS and Windows. Needs Python 3.10 or newer. <a href="#install">How to install</a></p>
+</div>
+<div class="sim">
+    <svg viewBox="0 0 600 310" role="img" aria-labelledby="simt"><title id="simt">Cross-section of the wafer at the selected step</title>
+      <g fill="var(--glass)"><rect x="60" y="214" width="480" height="96"/><rect x="60" y="170" width="120" height="45"/><rect x="420" y="170" width="120" height="45"/><rect data-to="2" x="179" y="170" width="242" height="45"/></g>
+      <g fill="var(--resist)"><rect data-from="1" data-to="5" x="60" y="122" width="120" height="48"/><rect data-from="1" data-to="5" x="420" y="122" width="120" height="48"/><rect data-from="1" data-to="1" x="179" y="122" width="242" height="48"/></g>
+      <g fill="var(--chrome)"><rect data-from="4" x="180" y="202" width="240" height="12"/><rect data-from="4" data-to="5" x="60" y="110" width="120" height="12"/><rect data-from="4" data-to="5" x="420" y="110" width="120" height="12"/></g>
+      <g fill="#d4af37"><rect data-from="5" x="180" y="170" width="240" height="32"/><rect data-from="5" data-to="5" x="60" y="78" width="120" height="32"/><rect data-from="5" data-to="5" x="420" y="78" width="120" height="32"/></g>
+    </svg>
+    <div class="legend"><span style="--c:var(--glass)">Glass</span><span style="--c:var(--resist)">SU-8 photoresist</span><span style="--c:var(--chrome)">Chromium</span><span style="--c:#d4af37">Gold</span></div>
+    <ol class="steps" aria-label="Process steps">
+      <li><button><i>1</i>Glass wafer, 525 µm</button></li>
+      <li><button><i>2</i>Spin coat SU-8, 2 µm</button></li>
+      <li><button><i>3</i>Open a window</button></li>
+      <li><button><i>4</i>Etch glass, 300 nm</button></li>
+      <li><button><i>5</i>Deposit chromium, 15 nm</button></li>
+      <li><button><i>6</i>Deposit gold, 285 nm</button></li>
+      <li><button aria-current="step"><i>7</i>Lift-off</button></li>
+    </ol>
+    <p class="note">Select a step to see the wafer. Thin layers are drawn thicker than they are, so you can see them.</p>
+  </div>
+</div></div>
+<main>
+<section id="steps"><div class="wrap">
+<h2>Every step of your process</h2>
+<p class="lead">Give each step a material and its real dimensions, in any order you need.</p>
+<ul class="ops"><li><svg viewBox="0 0 200 124" aria-hidden="true"><rect x="20" y="74" width="160" height="36" fill="#8fa6bd" /><rect x="75" y="56" width="50" height="18" fill="#8fa6bd" /><rect x="20" y="64" width="55" height="10" fill="#eeb71b" /><rect x="75" y="46" width="50" height="10" fill="#eeb71b" /><rect x="125" y="64" width="55" height="10" fill="#eeb71b" /><path d="M45 14V32m-4-5 4 5 4-5" fill="none" stroke="#eeb71b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M100 14V32m-4-5 4 5 4-5" fill="none" stroke="#eeb71b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M155 14V32m-4-5 4 5 4-5" fill="none" stroke="#eeb71b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><h3>Deposit</h3><p>Add a film that covers the surface, evaporated, sputtered or grown.</p></li>
+<li><svg viewBox="0 0 200 124" aria-hidden="true"><rect x="20" y="74" width="160" height="36" fill="#8fa6bd" /><rect x="75" y="60" width="50" height="14" fill="#8fa6bd" /><path fill="#e08a76" d="M20 46H180V74H125V60H75V74H20z"/><path d="M70 32a30 7 0 1 0 60 0" fill="none" stroke="#8ba0b5" stroke-width="2"/><path d="m64 36 6-5 6 6" fill="none" stroke="#8ba0b5" stroke-width="2"/></svg><h3>Spin coat</h3><p>Add a flat layer of resist or polymer over what is below.</p></li>
+<li><svg viewBox="0 0 200 124" aria-hidden="true"><rect x="20" y="74" width="160" height="36" fill="#8fa6bd" /><rect x="20" y="60" width="50" height="14" fill="#e08a76" /><rect x="130" y="60" width="50" height="14" fill="#e08a76" /><path d="M82 20V48m-4-5 4 5 4-5" fill="none" stroke="#4a95da" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M100 20V48m-4-5 4 5 4-5" fill="none" stroke="#4a95da" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M118 20V48m-4-5 4 5 4-5" fill="none" stroke="#4a95da" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><h3>Lithography</h3><p>Open windows in the resist, drawn by hand or by position, in positive or inverted tone.</p></li>
+<li><svg viewBox="0 0 200 124" aria-hidden="true"><path fill="#8fa6bd" d="M20 74H70V96H130V74H180V110H20z"/><rect x="20" y="60" width="50" height="14" fill="#e08a76" /><rect x="130" y="60" width="50" height="14" fill="#e08a76" /><path d="M100 30V84m-4-5 4 5 4-5" fill="none" stroke="#4a95da" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><h3>Etch straight down</h3><p>Anisotropic etching keeps the walls vertical.</p></li>
+<li><svg viewBox="0 0 200 124" aria-hidden="true"><path fill="#8fa6bd" d="M20 74H52C52 92 66 98 78 98H122C134 98 148 92 148 74H180V110H20z"/><rect x="20" y="60" width="50" height="14" fill="#e08a76" /><rect x="130" y="60" width="50" height="14" fill="#e08a76" /><path d="M100 56V84M100 84l-4-5m4 5 4-5M92 80H64m5-4-5 4 5 4M108 80h28m-5-4 5 4-5 4" fill="none" stroke="#4a95da" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><h3>Etch in all directions</h3><p>Isotropic etching also undercuts the mask.</p></li>
+<li><svg viewBox="0 0 200 124" aria-hidden="true"><rect x="20" y="74" width="160" height="36" fill="#8fa6bd" /><rect x="20.5" y="55.5" width="49" height="18" fill="#fff" fill-opacity="0" stroke="#8ba0b5" stroke-dasharray="4 4"/><rect x="130.5" y="55.5" width="49" height="18" fill="#fff" fill-opacity="0" stroke="#8ba0b5" stroke-dasharray="4 4"/><rect x="70" y="64" width="60" height="10" fill="#eeb71b" /></svg><h3>Strip</h3><p>Remove an exposed layer, such as the resist.</p></li>
+<li><svg viewBox="0 0 200 124" aria-hidden="true"><rect x="20" y="74" width="160" height="36" fill="#8fa6bd" /><rect x="70" y="64" width="60" height="10" fill="#eeb71b" /><rect x="20" y="38" width="50" height="14" fill="#e08a76" opacity=".55"/><rect x="20" y="28" width="50" height="10" fill="#eeb71b" opacity=".55"/><rect x="130" y="38" width="50" height="14" fill="#e08a76" opacity=".55"/><rect x="130" y="28" width="50" height="10" fill="#eeb71b" opacity=".55"/><path d="M45 68V57m-4 4 4-4 4 4M155 68V57m-4 4 4-4 4 4" fill="none" stroke="#8ba0b5" stroke-width="2" stroke-linecap="round"/></svg><h3>Lift-off</h3><p>Remove the resist together with everything on top of it.</p></li>
+<li><svg viewBox="0 0 200 124" aria-hidden="true"><rect x="20" y="74" width="160" height="36" fill="#8fa6bd" /><rect x="20" y="64" width="160" height="10" fill="#6bbf92" /><rect x="20" y="24" width="160" height="26" fill="#b9c9d8" /><path d="M100 50V63m-4-5 4 5 4-5" fill="none" stroke="#8ba0b5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><h3>Bond</h3><p>Join a second wafer to the stack.</p></li>
+<li><svg viewBox="0 0 200 124" aria-hidden="true"><rect x="20" y="74" width="160" height="36" fill="#8fa6bd" /><rect x="20" y="58" width="160" height="16" fill="#c9743f" /><path d="M60 48c-6-6 6-10 0-16" fill="none" stroke="#c9743f" stroke-width="2.5" stroke-linecap="round"/><path d="M100 48c-6-6 6-10 0-16" fill="none" stroke="#c9743f" stroke-width="2.5" stroke-linecap="round"/><path d="M140 48c-6-6 6-10 0-16" fill="none" stroke="#c9743f" stroke-width="2.5" stroke-linecap="round"/></svg><h3>Bake or anneal</h3><p>Mark a layer as baked, with its temperature and time.</p></li>
+<li><svg viewBox="0 0 200 124" aria-hidden="true"><rect x="20" y="46" width="160" height="34" fill="#8fa6bd" /><rect x="20" y="80" width="160" height="10" fill="#6bbf92" /><rect x="20" y="90" width="160" height="8" fill="#eeb71b" /><path d="M84 34a18 14 0 0 1 34-2m1-9v10h-10" fill="none" stroke="#4a95da" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><h3>Flip</h3><p>Turn the wafer over and work on the back side.</p></li>
+</ul>
+</div></section>
+
+<section class="tint" id="features"><div class="wrap">
+<h2>Plan it here before you enter the cleanroom</h2>
+<p class="lead">Go back to any step to check it, change it, and see what follows. Every thickness stays exact in micrometers.</p>
+<img class="shot wide" src="images/fabstack-main-window.png" width="2418" height="1446" alt="The FabStack window: materials and process steps on the left, and the cross-section of a gold and chromium lift-off on a glass wafer on the right">
+<div class="feats"><div><h3>Build</h3><ul><li>Step-by-step process list</li><li>Undo, redo and full process history</li><li>Several processes open in tabs</li><li>Change the wafer and every step updates</li><li>Clean and surface-prep steps in the run list</li></ul></div><div><h3>See</h3><ul><li>A cross-section after every step</li><li>Nanometer films visible on thick wafers</li><li>Zoom and detail controls</li><li>Adjust the drawn height of any layer</li><li>Your own colors and text style</li></ul></div><div><h3>Materials and recipes</h3><ul><li>Library of substrates, metals, resists, dielectrics and polymers</li><li>Add and create your own materials</li><li>Deposition methods and etchants per material</li><li>Temperature, time and custom parameters</li><li>Saved recipes and defaults</li></ul></div><div><h3>Save and share</h3><ul><li>Process image with every step (PNG)</li><li>Process document with pictures (Word)</li><li>Step list as text or Word</li><li>Copy the current view</li><li>.fab files with autosave</li></ul></div></div>
+</div></section>
+
+<section class="dark" id="assistant"><div class="wrap split"><div>
+<h2>Or just describe it</h2>
+<p class="lead">Write your process in plain English. Fabrix, the built-in assistant, turns it into steps, converts the units, and asks when something isn’t clear.</p>
+<p>Nothing changes until you apply the plan. Read it first, because the assistant can make mistakes.</p>
+<p>For freer language, add the <a href="https://huggingface.co/bartowski/Mistral-7B-Instruct-v0.3-GGUF/resolve/main/Mistral-7B-Instruct-v0.3-IQ4_XS.gguf">optional AI model</a> (3.9 GB). It runs on your own computer. <a href="https://github.com/antoniomaisto224/FabStack#add-the-ai-model-optional">See how to add it</a>.</p>
+</div>
+<div class="chat">
+<div class="me">On a 525 µm glass wafer, spin 10 µm SU-8 and make a manual litho. Then deposit 20 nm chrome and 100 nm gold, and strip the photoresist.</div>
+<div class="fx">Gold and Chromium will be on top of the photoresist, and a strip only removes exposed resist. <strong>Did you mean lift-off?</strong></div>
+<div class="me">lift-off</div>
+<div class="fx"><strong>Process plan</strong><ol><li>Set substrate: Glass (525 µm)</li><li>Spin coat SU-8 — 10 µm</li><li>Lithography — manual window selection</li><li>Deposit Chromium — 0.02 µm</li><li>Deposit Gold — 0.1 µm</li><li>Lift-off SU-8</li></ol></div>
+</div></div></section>
+
+<section class="tint"><div class="wrap">
+<h2>Share the whole flow</h2>
+<p class="lead">Export every step as one picture for your slides, thesis or lab book. You can also save a Word document with pictures, or a simple step list.</p>
+<figure class="paper wide"><img loading="lazy" src="images/process-export.png" width="2652" height="1050" alt="Seven cross-sections exported from FabStack, from the bare glass wafer to the finished lift-off"><figcaption>Exported from FabStack: a chromium and gold lift-off on glass.</figcaption></figure>
+</div></section>
+
+<section id="install"><div class="wrap">
+<h2>Install FabStack</h2>
+<p class="lead">Install <a href="https://www.python.org/downloads/">Python 3.10 or newer</a>, then <a href="https://github.com/antoniomaisto224/FabStack/archive/refs/heads/main.zip">download FabStack</a> and unzip it. Run these commands inside its folder.</p>
+<div class="install"><div><h3>macOS (Terminal)</h3><pre><code>bash install_mac.sh
+bash run_mac.sh</code></pre></div><div><h3>Windows (PowerShell)</h3><pre><code>powershell -ExecutionPolicy Bypass -File install_windows.ps1
+powershell -ExecutionPolicy Bypass -File run_windows.ps1</code></pre></div></div>
+<p>The first command installs FabStack and the second opens it. Next time, you only need the second one. If something doesn’t work, see the <a href="https://github.com/antoniomaisto224/FabStack/blob/main/INSTALLATION_GUIDE.md">installation guide</a>.</p>
+</div></section>
+
+<section class="tint"><div class="wrap faq"><h2>Questions</h2><div><details><summary>Is FabStack really free?</summary><p>Yes. It is free and open source under the MIT License, also for commercial work.</p></details><details><summary>Does it simulate real physics?</summary><p>No. FabStack draws the geometry of your process with exact dimensions. It does not model chemistry, etch rates or yield, and it does not replace cleanroom or safety advice.</p></details><details><summary>Do I need the AI model?</summary><p>No. Everything works without it, and Fabrix then follows simple built-in rules. The optional 3.9 GB model lets you write more freely.</p></details><details><summary>Are my processes sent anywhere?</summary><p>No. FabStack and its optional AI model run on your own computer.</p></details><details><summary>Which computers does it run on?</summary><p>macOS and Windows, with Python 3.10 or newer.</p></details></div></div></section>
+</main>
+<footer class="dark"><div class="wrap"><span>FabStack is free and open source under the MIT License.</span><a href="https://github.com/antoniomaisto224/FabStack">Source code</a><a href="https://github.com/antoniomaisto224/FabStack/issues">Report a problem</a></div></footer>
+<script>
+const buttons=[...document.querySelectorAll('.steps button')],shapes=document.querySelectorAll('.sim rect');let timer;
+function show(n){shapes.forEach(r=>{const a=+(r.dataset.from??0),b=+(r.dataset.to??6);r.style.opacity=n>=a&&n<=b?1:0});buttons.forEach((b,i)=>i===n?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current'))}
+buttons.forEach((b,i)=>b.addEventListener('click',()=>{clearInterval(timer);show(i)}));show(6);
+// Play the process once, unless the visitor prefers no motion.
+if(!matchMedia('(prefers-reduced-motion:reduce)').matches){let n=0;show(0);timer=setInterval(()=>{show(++n);if(n>=6)clearInterval(timer)},1100)}
+</script>
+</body>
+</html>
