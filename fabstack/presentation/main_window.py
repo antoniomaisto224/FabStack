@@ -15,8 +15,8 @@ from PyQt5.QtWidgets import (
     QGridLayout, QHBoxLayout, QInputDialog, QColorDialog, QMessageBox, QLineEdit, QAction, QDialog,
     QVBoxLayout, QDialogButtonBox, QFontDialog
 )
-from PyQt5.QtCore import Qt, QTimer
-from PyQt5.QtGui import QPixmap, QIcon, QKeySequence, QFont, QColor
+from PyQt5.QtCore import Qt, QTimer, QUrl
+from PyQt5.QtGui import QDesktopServices, QPixmap, QIcon, QKeySequence, QFont, QColor
 
 import matplotlib
 matplotlib.use("Qt5Agg")
@@ -24,7 +24,9 @@ from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 import matplotlib.font_manager as mpl_font_manager
 
+from fabstack.assistant.prompts import MODEL_FILENAME
 from fabstack.resources import (
+    user_data_dir,
     APP_ICON_PATH,
     LOGO_PATH,
     MATERIALS_LIBRARY_PATH,
@@ -60,6 +62,7 @@ from fabstack.config.visualization import (
     VISUAL_SCALE_MIN,
 )
 from fabstack.terminology import operation_label
+from fabstack.version import __author__, __copyright__, __repository__, __version__, __website__
 
 # fixed wafer size defaults (µm)
 WIDTH_UM_DEFAULT = 300
@@ -957,6 +960,9 @@ class MainWindow(
         lib_add_from_lib.triggered.connect(self.add_material_from_library)
         lib_recent.triggered.connect(self.show_recent_materials_dialog)
 
+        self.act_ai_model_folder = QAction("Open AI model folder…", self)
+        self.act_ai_model_folder.triggered.connect(self.open_ai_model_folder)
+
         # Keep a reference for expert gating
         self.lib_manage_action = lib_manage
 
@@ -965,6 +971,22 @@ class MainWindow(
         lib_menu.addAction(lib_add_from_lib)
         lib_menu.addSeparator()
         lib_menu.addAction(lib_recent)
+        lib_menu.addSeparator()
+        lib_menu.addAction(self.act_ai_model_folder)
+
+        help_menu = menubar.addMenu("Help")
+        about = QAction("About FabStack", self)
+        about.setMenuRole(QAction.AboutRole)
+        about.triggered.connect(self.show_about_dialog)
+        help_menu.addAction(about)
+        for text, address in (
+            ("FabStack website", __website__),
+            ("Source code", __repository__),
+            ("Report a problem…", f"{__repository__}/issues"),
+        ):
+            action = QAction(text, self)
+            action.triggered.connect(lambda _checked, url=address: QDesktopServices.openUrl(QUrl(url)))
+            help_menu.addAction(action)
 
         export_menu = menubar.addMenu("Export")
         self.act_include_logo_in_exports = QAction("Include logo in exports", self)
@@ -1137,6 +1159,65 @@ class MainWindow(
     def on_toggle_logo_in_exports(self, checked: bool):
         """Toggle whether exported images include the FabStack logo."""
         self.include_logo_in_exports = bool(checked)
+
+    def show_about_dialog(self):
+        """Show the version, author, and licenses."""
+        dialog = QDialog(self)
+        dialog.setWindowTitle("About FabStack")
+        layout = QVBoxLayout(dialog)
+        layout.setContentsMargins(0, 0, 0, 22)
+        layout.setSpacing(18)
+
+        logo = QLabel()
+        logo.setAlignment(Qt.AlignCenter)
+        logo.setStyleSheet("background: #fdfdfd;")
+        picture = QPixmap(LOGO_PATH)
+        # The logo file has wide empty borders.
+        picture = picture.copy(
+            int(picture.width() * 0.10), int(picture.height() * 0.17),
+            int(picture.width() * 0.82), int(picture.height() * 0.63),
+        )
+        ratio = self.devicePixelRatioF()
+        picture = picture.scaledToWidth(int(300 * ratio), Qt.SmoothTransformation)
+        picture.setDevicePixelRatio(ratio)
+        logo.setPixmap(picture)
+        logo.setMinimumHeight(190)
+        layout.addWidget(logo)
+
+        text = QLabel(
+            f"<p style='font-size:17px'><b>FabStack {__version__}</b></p>"
+            "<p>Design semiconductor and microfabrication process flows,<br>"
+            "and see the cross-section after every step.</p>"
+            f"<p>Created by <b>{__author__}</b><br>{__copyright__}</p>"
+            f"<p><a href='{__website__}'>fabstack.eu</a> &nbsp;·&nbsp; "
+            f"<a href='{__repository__}'>Source code</a> &nbsp;·&nbsp; "
+            f"<a href='{__repository__}/tree/main/licenses'>Licenses</a></p>"
+            "<p style='font-size:11px'>The source code is free under the MIT License. The ready-made app<br>"
+            "includes PyQt5 and is distributed under the GNU GPL v3.</p>"
+        )
+        text.setTextFormat(Qt.RichText)
+        text.setAlignment(Qt.AlignCenter)
+        text.setOpenExternalLinks(True)
+        text.setStyleSheet("font-weight: 400;")
+        layout.addWidget(text)
+
+        close = QPushButton("Close")
+        close.clicked.connect(dialog.accept)
+        layout.addWidget(close, 0, Qt.AlignCenter)
+        dialog.setFixedWidth(480)
+        dialog.exec_()
+
+    def open_ai_model_folder(self):
+        """Show the folder where the optional AI model file belongs."""
+        folder = user_data_dir()
+        os.makedirs(folder, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
+        QMessageBox.information(
+            self,
+            "Add the AI model",
+            f"Move the file {MODEL_FILENAME} into the folder that just opened. "
+            "Then restart FabStack.",
+        )
 
     def show_recent_materials_dialog(self):
         """Show a simple selector for recent materials from the Library menu."""

@@ -2,6 +2,9 @@
 
 FabStack is a desktop application for designing semiconductor and microfabrication process flows as physically dimensioned 2D cross-sections.
 
+> **Mac with Apple silicon?** You can use the [ready-made app](https://github.com/antoniomaisto224/FabStack/releases/latest)
+> instead. It needs no Python and no commands.
+
 ## Prerequisites
 
 - **Python**: 3.10 or newer
@@ -95,7 +98,8 @@ pip install "llama-cpp-python>=0.3,<0.4"
 ```
 
 ### Step 2: Download the model
-Download the GGUF model file and place it in the project root directory.
+Download the model file. In FabStack, choose **Library → Open AI model folder…**, move the
+file into the folder that opens, and restart FabStack. Keep the file name.
 
 **Model name**: `Mistral-7B-Instruct-v0.3-IQ4_XS.gguf`
 
@@ -134,7 +138,7 @@ $env:PYTHONDONTWRITEBYTECODE=1
    ```bash
    ./build_mac_app.sh
    ```
-3. The application will be created in `dist/FabStack.app` and `dist/FabStack.dmg`
+3. The application will be created in `dist/FabStack.app` and `dist/FabStack-macOS-<arch>.dmg`
 
 ### Windows Installer
 
@@ -152,6 +156,10 @@ $env:PYTHONDONTWRITEBYTECODE=1
 ## Troubleshooting
 
 ### Common Issues
+
+#### macOS doesn't open the downloaded app
+Choose **Done**, then go to **System Settings → Privacy & Security**, scroll
+down, and choose **Open Anyway**. You only do this once.
 
 #### Python version too old
 Ensure you have Python 3.10 or newer:
@@ -219,4 +227,4 @@ FabStack is released under the [MIT License](LICENSE).
 
 ## Version
 
-Current version: 1.1.0 (see [pyproject.toml](pyproject.toml))
+Current version: 1.2.0 (see [pyproject.toml](pyproject.toml))

@@ -37,7 +37,8 @@ from fabstack.assistant.prompts import (
     SYSTEM_PROMPT,
 )
 from fabstack.operations.contracts import OPERATION_KEYS
-from fabstack.resource_paths import resource_path
+from fabstack.resource_paths import model_file_path
+from fabstack.resources import user_data_dir
 from fabstack.terminology import operation_label
 
 
@@ -58,7 +59,7 @@ class LocalStepPlanner:
         top_p: float = 0.85,
         use_builtin_planner: bool = True,
     ):
-        self.model_path = model_path or resource_path(MODEL_FILENAME)
+        self.model_path = model_path or model_file_path(MODEL_FILENAME, user_data_dir())
         self.n_ctx = int(n_ctx)
         self.max_tokens = int(max_tokens)
         self.temperature = float(temperature)
@@ -305,11 +306,17 @@ class LocalStepPlanner:
         return plan
 
     def _resolve_fills(self, reply: Dict, context: Dict) -> Dict:
-        """Turn each "fill" into the latest etch depth minus the films after it.
+        """Work out "fill" and "all", so the model never has to.
 
-        Returns {thickness in µm: how it was calculated}. Without an earlier
-        etch the thickness stays unknown, so the app asks for it.
+        "fill" is the latest etch depth minus the films after it. "all" is what
+        is left of that layer. Returns {value in µm: how it was calculated}.
+        Without the needed earlier step the value stays unknown, so the app asks.
         """
+        known = _unique(list(_iter_materials(context)))
+        layers = {
+            str(name): _coerce_float(value) or 0.0
+            for name, value in (context.get("material_thickness_um") or {}).items()
+        }
         fills = {}
         depth, films = None, []
         for title in context.get("process_flow", []) or []:
@@ -330,6 +337,29 @@ class LocalStepPlanner:
                     fills[left] = " - ".join(f"{value:g} µm" for value in [depth, *films]) + (
                         ", the depth left to fill" if films else ", the full etch depth"
                     )
+            material = _canonical_material(str(command.get("material", "")), known)
+            # "Thin it down by 50 nm" etches 50 nm; the model may subtract instead.
+            subtraction = re.fullmatch(r"calc:[^-]+-\s*([^-+*/]+)", str(command.get("depth", "")).strip())
+            if subtraction:
+                removed = _extract_measure_um(subtraction.group(1))
+                by_values = [
+                    _extract_measure_um(text)
+                    for step in reply.get("steps", []) or []
+                    for text in re.findall(rf"\bby\s+({_NUMBER_PATTERN}\s*(?:{_UNIT_PATTERN}))\b", str(step), re.IGNORECASE)
+                ]
+                if removed is not None and _measure_was_requested(removed, by_values):
+                    command["depth"] = subtraction.group(1).strip()
+            if str(command.get("depth", "")).strip().lower() == "all":
+                left = round(layers.get(material, 0.0), 9)
+                command["depth"] = "unknown"
+                if left > 0:
+                    command["depth"] = f"{left:.9f}".rstrip("0").rstrip(".") + " µm"
+            if command.get("operation") in {"Deposit", "Spincoating", "Bond"}:
+                layers[material] = layers.get(material, 0.0) + (self._command_measure_um(command, "thickness") or 0.0)
+            elif command.get("operation") == "Etch":
+                layers[material] = max(
+                    0.0, layers.get(material, 0.0) - (self._command_measure_um(command, "depth") or 0.0)
+                )
             if command.get("operation") == "Etch":
                 depth, films = self._command_measure_um(command, "depth"), []
             elif command.get("operation") == "Deposit":
@@ -2643,11 +2673,12 @@ def _order_commands_for_context(commands: List[Dict], context: Dict) -> List[Dic
     order = (context or {}).get("top_material_order", [])
     if not isinstance(order, list) or not order:
         return list(commands)
-    rank = {str(material).lower(): idx for idx, material in enumerate(order)}
+    # Top to bottom. Layers added by this plan go on top as the plan proceeds.
+    order = [str(material).lower() for material in order]
 
     def etch_rank(command):
         material = str(command.get("material", "") or "").lower()
-        return rank.get(material, len(rank) + 1000)
+        return order.index(material) if material in order else len(order) + 1000
 
     ordered = []
     group = []
@@ -2667,6 +2698,8 @@ def _order_commands_for_context(commands: List[Dict], context: Dict) -> List[Dic
             continue
         flush_group()
         ordered.append(command)
+        if isinstance(command, dict) and command.get("operation") in {"Deposit", "Spincoating", "Bond"}:
+            order.insert(0, str(command.get("material", "") or "").lower())
     flush_group()
     return ordered
 

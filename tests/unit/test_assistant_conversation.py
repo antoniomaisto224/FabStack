@@ -141,6 +141,21 @@ class AssistantConversationTests(unittest.TestCase):
                 self._finish("request", status="ready", missing=[], commands=commands)
                 self.assertIsNotNone(self.window._assistant_pending_plan)
 
+    def test_etch_under_a_closed_layer_is_questioned(self):
+        oxide = _operation("Deposit", "Silicon Dioxide (SiO2)", thickness_um=0.5)
+        resist = _operation("Spincoating", "Photoresist", thickness_um=1.0)
+        etch_oxide = _operation("Etch", "Silicon Dioxide (SiO2)", depth_um=0.5, etch_mode="anisotropic")
+        etch_silicon = _operation("Etch", "Silicon (Si)", depth_um=2.0, etch_mode="anisotropic")
+        check = self.window._assistant_unreachable_etches
+        questions = check([oxide, resist, _lithography(), etch_silicon])
+        self.assertEqual(len(questions), 1)
+        self.assertIn("Silicon Dioxide (SiO2) still covers the Silicon (Si)", questions[0])
+        good = [oxide, resist, _lithography(), etch_oxide, etch_silicon]
+        self.assertEqual(check(good), [])
+        for step in good:
+            self.assertTrue(self.window._execute_assistant_command(step)[0])
+        self.assertEqual(check([etch_silicon]), [])
+
     def test_lift_off_messages_correct_a_planned_strip(self):
         for text in ("make a lift off then", "no lift off operation", "I meant lift-off, not strip",
                      "no, liftoff", "lift off the gold instead of stripping"):
@@ -214,6 +229,45 @@ class AssistantConversationTests(unittest.TestCase):
         ):
             self.assertTrue(self.window._execute_assistant_command(command)[0])
         self.assertAlmostEqual(self._plan("fill with gold", fill)["commands"][-1]["thickness_um"], 1.5)
+
+    def test_thin_down_by_and_to(self):
+        planner = self.window._assistant_planner()
+        for text, depth in (("thin the gold down by 50 nm", 0.05), ("thin the gold down to 50 nm", 0.2)):
+            with self.subTest(text):
+                raw = json.dumps({"steps": ["deposit 0.25 µm gold", text], "commands": [
+                    {"action": "operation", "operation": "Deposit", "material": "Gold", "thickness": "0.25 µm"},
+                    {"action": "operation", "operation": "Etch", "material": "Gold",
+                     "depth": "calc: 0.25 µm - 50 nm", "etch_mode": "anisotropic"},
+                ]})
+                with patch.object(planner, "_generate_command_json_with_model", return_value=raw):
+                    plan = planner.generate_command_plan(
+                        f"deposit 0.25 µm gold, then {text}", self.window._build_assistant_context())
+                self.assertAlmostEqual(plan["commands"][-1]["depth_um"], depth)
+                self.assertEqual(plan["doubts"], [])
+
+    def test_all_of_a_layer_uses_its_thickness(self):
+        oxide = {"operation": "Deposit", "material": "Silicon Dioxide (SiO2)", "thickness": "500 nm"}
+        etch = {"operation": "Etch", "material": "Silicon Dioxide (SiO2)", "depth": "all", "etch_mode": "anisotropic"}
+        plan = self._plan("deposit 500 nm silicon dioxide, then etch all the oxide", oxide, etch)
+        self.assertEqual(plan["commands"][-1]["depth_um"], 0.5)
+        self.assertEqual(plan["doubts"], [])
+        self.window._execute_assistant_command(
+            _operation("Deposit", "Silicon Dioxide (SiO2)", thickness_um=0.3))
+        self.assertEqual(self._plan("etch all the oxide", etch)["commands"][-1]["depth_um"], 0.3)
+        silicon = {**etch, "material": "Silicon (Si)"}
+        self.assertEqual(self._plan("etch all the silicon", silicon)["status"], "needs_clarification")
+
+    def test_etch_order_follows_layers_added_by_the_plan(self):
+        def etch(material, depth):
+            return {"operation": "Etch", "material": material, "depth": depth, "etch_mode": "anisotropic"}
+        oxide = {"operation": "Deposit", "material": "Silicon Dioxide (SiO2)", "thickness": "500 nm"}
+        for etches in (
+            [etch("Silicon Dioxide (SiO2)", "500 nm"), etch("Silicon (Si)", "2 µm")],
+            [etch("Silicon (Si)", "2 µm"), etch("Silicon Dioxide (SiO2)", "500 nm")],
+        ):
+            plan = self._plan("deposit 500 nm oxide, etch 500 nm oxide and 2 µm silicon", oxide, *etches)
+            self.assertEqual([command["material"] for command in plan["commands"][-2:]],
+                             ["Silicon Dioxide (SiO2)", "Silicon (Si)"])
 
     def test_dimension_left_out_of_the_plan_is_reported(self):
         planner = self.window._assistant_planner()

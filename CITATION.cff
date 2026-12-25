@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: If you use FabStack in your work, please cite it as below.
+type: software
+title: FabStack
+abstract: Desktop app for designing semiconductor and microfabrication process flows as 2D cross-sections.
+authors:
+  - name: FabStack
+version: 1.2.0
+date-released: 2026-12-26
+license: MIT
+url: https://fabstack.eu
+repository-code: https://github.com/antoniomaisto224/FabStack
+keywords:
+  - microfabrication
+  - semiconductor
+  - process flow
+  - cross-section

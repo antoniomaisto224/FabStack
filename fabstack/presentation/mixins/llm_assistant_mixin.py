@@ -550,6 +550,54 @@ class LlmAssistantMixin:
                     del stack[position]
         return None
 
+    def _assistant_unreachable_etches(self, commands):
+        """Return a question for each etch whose layer is fully covered.
+
+        Layers count as open once they are patterned or etched, so a partial
+        etch never raises a false question.
+        """
+        grid = self.xsec.grid
+        layers = []
+        for index, name in enumerate(self.material_names):
+            present = grid == index
+            if str(name) != "Void" and present.any():
+                top = int(np.where(present.any(axis=1))[0][0])
+                layers.append((top, str(name), bool(present.any(axis=0).all())))
+        # Bottom to top: [material, covers the whole wafer]
+        stack = [[name, full] for _top, name, full in sorted(layers, reverse=True)]
+        questions = []
+        for command in commands:
+            operation = command.get("operation")
+            material = self._assistant_resolve_material(command.get("material", "")) or ""
+            if command.get("action") == "set_substrate" and stack:
+                stack[0][0] = material
+            elif operation in {"Deposit", "Spincoating", "Bond"}:
+                stack.append([material, True])
+            elif operation == "Flip":
+                stack.reverse()
+            elif operation == "Lithography":
+                for layer in stack:
+                    if self.is_photoresist_name(layer[0]):
+                        layer[1] = False
+            elif operation in {"Strip material", "Lift-off"}:
+                resist = [i for i, layer in enumerate(stack) if self.is_photoresist_name(layer[0])]
+                same = [i for i, layer in enumerate(stack) if layer[0] == material]
+                position = (same or resist or [None])[-1]
+                if position is not None:
+                    del stack[position:None if operation == "Lift-off" else position + 1]
+            elif operation == "Etch":
+                same = [i for i, layer in enumerate(stack) if layer[0] == material]
+                if not same:
+                    continue
+                covering = [name for name, full in reversed(stack[same[-1] + 1:]) if full]
+                if covering:
+                    questions.append(
+                        f"{covering[0]} still covers the {material} at the etch step, so the etch can’t reach it. "
+                        f"Should I etch the {covering[0]} first, and how deep?"
+                    )
+                stack[same[-1]][1] = same[-1] == 0
+        return questions
+
     @staticmethod
     def _assistant_lift_off_question(layers) -> str:
         names = " and ".join(filter(None, [", ".join(layers[:-1]), layers[-1]]))
@@ -621,6 +669,11 @@ class LlmAssistantMixin:
                         **plan,
                         "status": "needs_clarification",
                         "missing": [self._assistant_lift_off_question(covered[1])],
+                    }
+                if not self._assistant_planner().use_builtin_planner and self._assistant_plan_is_runnable(plan):
+                    plan = {
+                        **plan,
+                        "doubts": [*plan.get("doubts", []), *self._assistant_unreachable_etches(plan["commands"])],
                     }
                 # Ask about each doubt once. After that it is only a note.
                 doubts = [doubt for doubt in plan.get("doubts", []) if doubt not in self._assistant_sent_request]

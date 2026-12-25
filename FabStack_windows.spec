@@ -66,7 +66,7 @@ icon_path = os.path.join(project_root, "fabstack", "assets", "iconlogo.ico")
 # never drifts out of sync with the actual release version.
 version_tuple = tuple(int(part) for part in __version__.split("."))
 version_tuple = (version_tuple + (0, 0, 0, 0))[:4]
-copyright_line = f"Copyright (C) {datetime.datetime.now().year} FabStack"
+copyright_line = version_namespace["__copyright__"].replace("©", "(C)")
 
 version_info_path = os.path.join(project_root, "build", "fabstack_version_info.txt")
 os.makedirs(os.path.dirname(version_info_path), exist_ok=True)
@@ -88,7 +88,7 @@ with open(version_info_path, "w", encoding="utf-8") as version_info_file:
         StringTable(
           u'040904B0',
           [
-            StringStruct(u'CompanyName', u'FabStack'),
+            StringStruct(u'CompanyName', u'{version_namespace["__author__"]}'),
             StringStruct(u'FileDescription', u'FabStack process cross-section visualizer'),
             StringStruct(u'FileVersion', u'{__version__}'),
             StringStruct(u'InternalName', u'FabStack'),

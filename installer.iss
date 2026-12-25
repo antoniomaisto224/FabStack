@@ -8,7 +8,7 @@
 ; Windows machine doing the build.
 
 #define MyAppName "FabStack"
-#define MyAppPublisher "FabStack"
+#define MyAppPublisher "Antonio Maisto"
 #define MyAppExeName "FabStack.exe"
 #ifndef MyAppVersion
   #define MyAppVersion "0.0.0"

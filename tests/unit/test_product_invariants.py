@@ -1839,13 +1839,13 @@ class ArchitectureContractTests(unittest.TestCase):
         )
         self.assertEqual(
             hashlib.sha256(planner_class_source.encode("utf-8")).hexdigest(),
-            "afa051589f00640709f3fc81177f0e3d3b4abac579f3f5b1d8b42f76bfcfac71",
+            "e5a86f381726f3697cd02a8e2929ff7cb4b312e8ac2166ad5873836facf9e684",
         )
         self.assertEqual(
             hashlib.sha256(
                 ast.dump(planner_class, include_attributes=False).encode("utf-8")
             ).hexdigest(),
-            "90443f2d65ee093e227352f59a5a72de14496244630ea10c417e7f3804f59d73",
+            "93449ba8e995c40ba1a7032bc826fda134efbd1463807ca7194de19a5ee6d752",
         )
 
         prompt_path = package_root / "assistant" / "prompts.py"
@@ -1864,9 +1864,9 @@ class ArchitectureContractTests(unittest.TestCase):
                 "c9f707199def5ece8c82362ab1926910b79ea0c25d3a4169720f324154d82bcf",
             ),
             "COMMAND_SYSTEM_PROMPT": (
-                "2e584fcdc741efbec007366608004b1958e8b3617990302980daecb1ed2b7ae4",
-                "785f7e6b084fdcea2c1c1b65500705d953a1d928cca46e45c94fe47600a85f7e",
-                "23e77902ba6aae565323bcae5dc658f63b38c259e765a65dc7ccd2290d07f5e0",
+                "e16a2965071ec190434ca99d6bc63ca44a43222c9970bb42c69941d06d0f8855",
+                "08af18aed30a867df8dcc92508adab1f2eaab918dbf184fe0ded17b2b9723491",
+                "33e3808d4a6c76e76116d150377ff1f6dfc180529c3c008ed52cc871dcbf11e1",
             ),
         }
         prompt_assignments = {
@@ -2116,7 +2116,7 @@ class ArchitectureContractTests(unittest.TestCase):
         self.assertEqual(len(remaining_function_hashes), 87)
         self.assertEqual(
             hashlib.sha256(json.dumps(remaining_function_hashes, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest(),
-            "04a3bb54b9dd845d1d248b050211e3e0364ee231e334c163aad14d0a89317a60",
+            "0acd0fe3ad6ae0237857e5b98e9424f0ab67d3febe436d02876048e2e73c095b",
         )
 
         primitive_cases = {

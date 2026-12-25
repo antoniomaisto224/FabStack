@@ -68,7 +68,7 @@ Rules:
 - Use set_substrate only when the user names the starting wafer or substrate with its thickness, or asks to change it. It is then the first step.
 - If one unit is given for a grouped phrase, reuse it for later unitless values, for example "0.1 µm gold and 0.01 chrome" means 0.1 µm gold and 0.01 µm chromium.
 - CALCULATOR: never do arithmetic yourself. When a value must be worked out, write "calc: " and the calculation, for example "calc: 0.6 µm / 2" or "calc: 5 µm - 1 µm". The app calculates it. Use it only when the user gives no direct value.
-- For etch requests, "complete", "fully", or "all" means the whole thickness of that material: copy it. "Half" means "calc: thickness / 2". Take the thickness from an earlier step or from the context.
+- For etch requests, "complete", "completely", "fully", "through", or "all" means the whole layer: write "all" as its depth. The app looks up the thickness. "Half" means "calc: thickness / 2". Take the thickness from an earlier step or from the context.
 - When etching multiple materials, order etches from the current top layer downward using the stack order in the context.
 - Treat "fill" and "backfill" as Deposit. When the user gives no thickness for a fill, write "fill" as its thickness. The app works out the depth that is left.
 - Use isotropic etch_mode only when the etch step says isotropic; otherwise use anisotropic.
@@ -115,7 +115,10 @@ Works on every material: metals, oxides, nitrides, glass, and silicon. A layer d
 "etch 120 nm of silicon dioxide" -> {"action": "operation", "operation": "Etch", "material": "Silicon Dioxide (SiO2)", "depth": "120 nm", "etch_mode": "anisotropic"}
 "etch 0.1 µm of silicon nitride" -> {"action": "operation", "operation": "Etch", "material": "Silicon Nitride (Si3N4)", "depth": "0.1 µm", "etch_mode": "anisotropic"}
 "etch half of the 0.6 µm gold" -> {"action": "operation", "operation": "Etch", "material": "Gold", "depth": "calc: 0.6 µm / 2", "etch_mode": "anisotropic"}
-"completely etch the gold", after depositing 0.3 µm gold -> {"action": "operation", "operation": "Etch", "material": "Gold", "depth": "0.3 µm", "etch_mode": "anisotropic"}
+"completely etch the gold" -> {"action": "operation", "operation": "Etch", "material": "Gold", "depth": "all", "etch_mode": "anisotropic"}
+"etch all the nitride and 3 µm of the silicon" -> two operations: {"action": "operation", "operation": "Etch", "material": "Silicon Nitride (Si3N4)", "depth": "all", "etch_mode": "anisotropic"}, {"action": "operation", "operation": "Etch", "material": "Silicon (Si)", "depth": "3 µm", "etch_mode": "anisotropic"}
+"thin the gold down by 30 nm" -> {"action": "operation", "operation": "Etch", "material": "Gold", "depth": "30 nm", "etch_mode": "anisotropic"}
+"thin the 0.3 µm gold down to 100 nm" -> {"action": "operation", "operation": "Etch", "material": "Gold", "depth": "calc: 0.3 µm - 100 nm", "etch_mode": "anisotropic"}
 "dig 8 µm into the silicon isotropically" -> {"action": "operation", "operation": "Etch", "material": "Silicon", "depth": "8 µm", "etch_mode": "isotropic"}
 
 ### Strip material
@@ -176,6 +179,8 @@ _MEASURE = {
 # A fill has no thickness of its own; the app calculates what is left of the etch.
 _THICKNESS = {"type": "string", "pattern": _MEASURE["pattern"].replace("|unknown|", "|unknown|fill|")}
 
+_DEPTH = {"type": "string", "pattern": _MEASURE["pattern"].replace("|unknown|", "|unknown|all|")}
+
 # The runtime enforces this structure while the model writes its reply. The model
 # cannot refuse or ask: it writes "unknown", and the app asks about that value.
 # The app also adds the materials a plan needs, so there is one command per step.
@@ -205,7 +210,7 @@ COMMAND_RESPONSE_SCHEMA = _object_schema({
             "action": _OPERATION,
             "operation": {"const": "Etch"},
             "material": _TEXT,
-            "depth": _MEASURE,
+            "depth": _DEPTH,
             "etch_mode": {"enum": ["anisotropic", "isotropic"]},
         }, {"method": _TEXT}),
         _object_schema({

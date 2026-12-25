@@ -24,4 +24,17 @@ def resource_path(relative_path: str) -> str:
     return os.path.join(source_root, relative_path)
 
 
-__all__ = ["resource_path"]
+def model_file_path(filename: str, data_dir: str) -> str:
+    """Find the optional AI model beside the program or in the data folder.
+
+    A packaged app can't be changed after installation, so people put the
+    model in FabStack's data folder.
+    """
+    beside_program = resource_path(filename)
+    in_data_folder = os.path.join(data_dir, filename)
+    if not os.path.exists(beside_program) and os.path.exists(in_data_folder):
+        return in_data_folder
+    return beside_program
+
+
+__all__ = ["model_file_path", "resource_path"]

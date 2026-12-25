@@ -1,3 +1,7 @@
-"""FabStack release identity."""
+"""FabStack release identity: the one place for version and author details."""
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
+__author__ = "Antonio Maisto"
+__copyright__ = "Copyright © 2026 Antonio Maisto"
+__website__ = "https://fabstack.eu"
+__repository__ = "https://github.com/antoniomaisto224/FabStack"

@@ -3,12 +3,14 @@
 import json
 import os
 import sys
+import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from fabstack.assistant.planner import LocalStepPlanner
 from fabstack.assistant.prompts import COMMAND_SYSTEM_PROMPT, SYSTEM_PROMPT
+from fabstack.resource_paths import model_file_path
 
 
 class _FakeLlama:
@@ -283,6 +285,18 @@ class PlannerPromptTests(unittest.TestCase):
         ]}))
         self.assertEqual(plan["status"], "ready")
         self.assertEqual(plan["commands"][-1]["windowing_mode"], "manual")
+
+
+
+class ModelLocationTests(unittest.TestCase):
+    def test_model_is_found_beside_the_program_or_in_the_data_folder(self):
+        with tempfile.TemporaryDirectory() as program, tempfile.TemporaryDirectory() as data:
+            with patch("fabstack.resource_paths.resource_path", lambda name: os.path.join(program, name)):
+                self.assertEqual(model_file_path("m.gguf", data), os.path.join(program, "m.gguf"))
+                open(os.path.join(data, "m.gguf"), "w").close()
+                self.assertEqual(model_file_path("m.gguf", data), os.path.join(data, "m.gguf"))
+                open(os.path.join(program, "m.gguf"), "w").close()
+                self.assertEqual(model_file_path("m.gguf", data), os.path.join(program, "m.gguf"))
 
 
 if __name__ == "__main__":

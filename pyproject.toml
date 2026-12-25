@@ -1,8 +1,12 @@
 [project]
 name = "fabstack"
-version = "1.1.0"
-description = "Fab process cross-section visualizer"
+version = "1.2.0"
+description = "Desktop app for designing semiconductor and microfabrication process flows as 2D cross-sections"
 requires-python = ">=3.10"
+readme = "README.md"
+license = { text = "MIT" }
+keywords = ["microfabrication", "semiconductor", "process flow", "cross-section"]
+urls = { Homepage = "https://fabstack.eu", Source = "https://github.com/antoniomaisto224/FabStack" }
 dependencies = [
     "matplotlib>=3.8,<4",
     "numpy>=1.26,<3",
