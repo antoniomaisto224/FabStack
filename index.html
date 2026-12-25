@@ -14,13 +14,13 @@
 <meta property="og:title" content="FabStack: see your chip process, layer by layer">
 <meta property="og:description" content="Free desktop app for designing microfabrication process flows, with a 2D cross-section after every step.">
 <meta property="og:image" content="https://fabstack.eu/images/fabstack-main-window.png">
-<meta property="og:image:alt" content="FabStack showing a gold and chromium lift-off on a glass wafer">
+<meta property="og:image:alt" content="FabStack showing an aluminum lift-off in a silicon trench">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"FabStack","url":"https://fabstack.eu/","applicationCategory":"DesignApplication","applicationSubCategory":"Microfabrication process design","operatingSystem":"macOS, Windows","isAccessibleForFree":true,"license":"https://opensource.org/license/mit","description":"Free, open-source desktop app for designing semiconductor and microfabrication process flows as 2D cross-sections.","image":"https://fabstack.eu/images/fabstack-main-window.png","downloadUrl":"https://github.com/antoniomaisto224/FabStack/archive/refs/heads/main.zip","sameAs":"https://github.com/antoniomaisto224/FabStack","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"FabStack","url":"https://fabstack.eu/","applicationCategory":"DesignApplication","applicationSubCategory":"Microfabrication process design","operatingSystem":"macOS, Windows","isAccessibleForFree":true,"license":"https://opensource.org/license/mit","description":"Free, open-source desktop app for designing semiconductor and microfabrication process flows as 2D cross-sections.","image":"https://fabstack.eu/images/fabstack-main-window.png","softwareVersion":"1.2.0","downloadUrl":"https://github.com/antoniomaisto224/FabStack/releases/latest/download/FabStack-macOS-arm64.dmg","sameAs":"https://github.com/antoniomaisto224/FabStack","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}
 </script>
 <style>
-:root{--ink:#071d36;--navy:#0e4c8a;--sky:#4a95da;--green:#6bbf92;--gold:#eeb71b;--text:#3b4f64;--head:#0b2b4f;--line:#dbe5ee;--tint:#f2f6fa;--glass:#a7d3e8;--chrome:#7d8794;--resist:#e08a76}
+:root{--ink:#071d36;--navy:#0e4c8a;--sky:#4a95da;--green:#6bbf92;--gold:#eeb71b;--text:#3b4f64;--head:#0b2b4f;--line:#dbe5ee;--tint:#f2f6fa;--si:#7c93ab;--ox:#8fd0e0;--resist:#e08a76;--al:#d3d9e0}
 *{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:24px}
 body{margin:0;background:#fff;color:var(--text);font:1.0625rem/1.6 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
 .wrap{max-width:1180px;margin:0 auto;padding:0 28px}
@@ -68,12 +68,18 @@ section{padding:104px 0}
 .wide{margin-top:52px!important}.paper{background:#fff;border-radius:14px;padding:30px;box-shadow:0 26px 70px rgba(7,29,54,.16)}.paper img{display:block;width:100%;height:auto}figure{margin:0}figcaption{margin-top:20px;font-size:.93rem}
 .install{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;margin-top:36px}
 pre{margin:14px 0 0;padding:18px 20px;border-radius:12px;background:var(--ink);color:#e8f1f8;font:.92rem/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.get{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:64px;margin-top:44px}.get ol{padding-left:1.3em}.get li{margin:.6em 0}.btn.navy{background:var(--navy);color:#fff}.btn.navy:hover{background:var(--head)}h4{margin:24px 0 0;color:var(--head);font-size:1rem}
+.tabs{display:inline-flex;gap:4px;padding:5px;margin:36px 0 40px;background:#dfe9f2;border-radius:14px}
+.tabs button{font:inherit;font-weight:650;color:var(--head);background:none;border:0;border-radius:10px;padding:12px 26px;min-height:46px;cursor:pointer}.tabs button:hover{background:#eef4f9}.tabs button[aria-selected=true]{background:var(--navy);color:#fff}
+.pane{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);gap:56px;align-items:start}.pane[hidden]{display:none}.pane+.pane:not([hidden]){margin-top:0}
+.pane h3{font-size:1.5rem;letter-spacing:-.015em}.pane ol{padding-left:1.3em}.pane li{margin:.5em 0}.pane .chat ol{margin:6px 0 0}.pane .chat li{margin:0}.pane .chat{color:#e6eff8}
+.line{border-top:1px solid var(--line)}
 .faq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:60px}
 details{border-top:1px solid var(--line)}details:last-child{border-bottom:1px solid var(--line)}
 summary{cursor:pointer;padding:20px 0;font-weight:650;color:var(--head);font-size:1.1rem}details p{margin:0 0 22px}
 footer{padding:44px 0}footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px}footer span{margin-right:auto}
 @media(max-width:1000px){.ops{grid-template-columns:repeat(3,minmax(0,1fr))}.feats{grid-template-columns:1fr 1fr}}
-@media(max-width:860px){.hero,.split,.install,.faq{grid-template-columns:minmax(0,1fr);gap:44px}.hero{padding-top:20px;padding-bottom:64px}section{padding:72px 0}}
+@media(max-width:860px){.hero,.pane,.get,.faq{grid-template-columns:minmax(0,1fr);gap:44px}.hero{padding-top:20px;padding-bottom:64px}section{padding:72px 0}}
 @media(max-width:560px){.wrap{padding:0 18px}header .wrap{gap:18px;min-height:72px}nav{gap:18px}nav .opt{display:none}.steps{grid-template-columns:1fr}.ops{grid-template-columns:1fr 1fr;gap:28px 16px}.feats{grid-template-columns:1fr}.paper,.chat{padding:16px}.chat div{max-width:96%}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
@@ -82,34 +88,63 @@ footer{padding:44px 0}footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px}foo
 <div class="top dark">
 <header><div class="wrap"><a class="brand" href="#top"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="110 200 566 588"><path fill="#3f86cc" d="M242 212H581c0 60-36 106-86 106H347q-14 0-14 14v22h-65v-22q0-14-14-14h-50v-68q0-38 38-38z"/><path fill="#4a95da" d="M204 335h49v18q0 17 17 17h61q17 0 17-17v-18h63v78H204z"/><path fill="#6bbf92" d="M204 430h46v35h38v-35h40v35h38v-35h170v66q0 16-16 16H352c-26 0-16 37-45 37s-19-37-45-37h-58z"/><path fill="#eeb71b" d="M204 530h54c24 0 14 35 49 35s25-35 49-35h55v48q0 16-16 16H204z"/><path fill="#3f86cc" d="M204 609h88q44 0 44 44v80q0 44-44 44h-88z"/></svg>
 <span>Fab<b>Stack</b></span></a>
-<nav aria-label="Main"><a class="opt" href="#steps">Steps</a><a class="opt" href="#features">Features</a><a class="opt" href="#assistant">Assistant</a><a href="#install">Install</a><a href="https://github.com/antoniomaisto224/FabStack">GitHub</a></nav></div></header>
+<nav aria-label="Main"><a class="opt" href="#ways">How it works</a><a class="opt" href="#steps">Steps</a><a class="opt" href="#features">Features</a><a href="#install">Install</a><a href="https://github.com/antoniomaisto224/FabStack">GitHub</a></nav></div></header>
 <div id="top" class="wrap hero"><div>
 <h1>See your chip process, layer by layer</h1>
 <p class="lead">FabStack is a free desktop app for designing semiconductor and microfabrication process flows. Add a step, and see the cross-section it leaves on the wafer.</p>
-<div class="btns"><a class="btn main" href="https://github.com/antoniomaisto224/FabStack/archive/refs/heads/main.zip">Download FabStack</a><a class="btn alt" href="https://github.com/antoniomaisto224/FabStack">View on GitHub</a></div>
-<p class="small">For macOS and Windows. Needs Python 3.10 or newer. <a href="#install">How to install</a></p>
+<div class="btns"><a class="btn main" href="https://github.com/antoniomaisto224/FabStack/releases/latest/download/FabStack-macOS-arm64.dmg">Download for Mac</a><a class="btn alt" href="#install">Windows and other options</a></div>
+<p class="small">Version 1.2.0 for Macs with Apple silicon, macOS 11 or later.</p>
 </div>
 <div class="sim">
-    <svg viewBox="0 0 600 310" role="img" aria-labelledby="simt"><title id="simt">Cross-section of the wafer at the selected step</title>
-      <g fill="var(--glass)"><rect x="60" y="214" width="480" height="96"/><rect x="60" y="170" width="120" height="45"/><rect x="420" y="170" width="120" height="45"/><rect data-to="2" x="179" y="170" width="242" height="45"/></g>
-      <g fill="var(--resist)"><rect data-from="1" data-to="5" x="60" y="122" width="120" height="48"/><rect data-from="1" data-to="5" x="420" y="122" width="120" height="48"/><rect data-from="1" data-to="1" x="179" y="122" width="242" height="48"/></g>
-      <g fill="var(--chrome)"><rect data-from="4" x="180" y="202" width="240" height="12"/><rect data-from="4" data-to="5" x="60" y="110" width="120" height="12"/><rect data-from="4" data-to="5" x="420" y="110" width="120" height="12"/></g>
-      <g fill="#d4af37"><rect data-from="5" x="180" y="170" width="240" height="32"/><rect data-from="5" data-to="5" x="60" y="78" width="120" height="32"/><rect data-from="5" data-to="5" x="420" y="78" width="120" height="32"/></g>
+    <svg viewBox="0 0 600 330" role="img" aria-labelledby="simt"><title id="simt">Cross-section of the wafer at the selected step</title>
+      <g fill="var(--si)"><rect x="60" y="245" width="480" height="85"/><rect x="60" y="190" width="120" height="56"/><rect x="420" y="190" width="120" height="56"/><rect data-to="4" x="179" y="190" width="242" height="56"/></g>
+      <g fill="var(--ox)"><rect data-from="1" x="60" y="168" width="120" height="22"/><rect data-from="1" x="420" y="168" width="120" height="22"/><rect data-from="1" data-to="3" x="179" y="168" width="242" height="22"/></g>
+      <g fill="var(--resist)"><rect data-from="2" data-to="6" x="60" y="128" width="120" height="40"/><rect data-from="2" data-to="6" x="420" y="128" width="120" height="40"/><rect data-from="2" data-to="2" x="179" y="128" width="242" height="40"/></g>
+      <g fill="var(--al)"><rect data-from="6" x="180" y="216" width="240" height="30"/><rect data-from="6" data-to="6" x="60" y="98" width="120" height="30"/><rect data-from="6" data-to="6" x="420" y="98" width="120" height="30"/></g>
     </svg>
-    <div class="legend"><span style="--c:var(--glass)">Glass</span><span style="--c:var(--resist)">SU-8 photoresist</span><span style="--c:var(--chrome)">Chromium</span><span style="--c:#d4af37">Gold</span></div>
+    <div class="legend"><span style="--c:var(--si)">Silicon</span><span style="--c:var(--ox)">Silicon dioxide</span><span style="--c:var(--resist)">Photoresist</span><span style="--c:var(--al)">Aluminum</span></div>
     <ol class="steps" aria-label="Process steps">
-      <li><button><i>1</i>Glass wafer, 525 µm</button></li>
-      <li><button><i>2</i>Spin coat SU-8, 2 µm</button></li>
-      <li><button><i>3</i>Open a window</button></li>
-      <li><button><i>4</i>Etch glass, 300 nm</button></li>
-      <li><button><i>5</i>Deposit chromium, 15 nm</button></li>
-      <li><button><i>6</i>Deposit gold, 285 nm</button></li>
-      <li><button aria-current="step"><i>7</i>Lift-off</button></li>
+      <li><button><i>1</i>Silicon wafer, 525 µm</button></li>
+      <li><button><i>2</i>Deposit oxide, 500 nm</button></li>
+      <li><button><i>3</i>Spin coat resist, 1.5 µm</button></li>
+      <li><button><i>4</i>Open a window</button></li>
+      <li><button><i>5</i>Etch the oxide</button></li>
+      <li><button><i>6</i>Etch silicon, 2 µm</button></li>
+      <li><button><i>7</i>Deposit aluminum, 1 µm</button></li>
+      <li><button aria-current="step"><i>8</i>Lift-off</button></li>
     </ol>
     <p class="note">Select a step to see the wafer. Thin layers are drawn thicker than they are, so you can see them.</p>
   </div>
 </div></div>
+
 <main>
+<section class="tint" id="ways"><div class="wrap">
+<h2>Two ways to build a process</h2>
+<p class="lead">Set every step yourself, or describe the process and let the assistant prepare it. You can switch at any time.</p>
+<div class="tabs" role="tablist" aria-label="Ways to build a process">
+<button role="tab" id="tab-steps" aria-controls="pane-steps" aria-selected="true">Step by step</button>
+<button role="tab" id="tab-fabrix" aria-controls="pane-fabrix" aria-selected="false" tabindex="-1">With Fabrix</button>
+</div>
+<div class="pane" role="tabpanel" id="pane-steps" aria-labelledby="tab-steps"><div>
+<h3>You choose every step</h3>
+<ol><li>Pick a step, such as deposit or etch.</li><li>Choose the material and enter its thickness or depth.</li><li>Apply it, and see the new cross-section right away.</li></ol>
+<p>Go back to any step to check it, change it, and see what follows.</p></div>
+<img class="shot" src="images/fabstack-main-window.png" width="2418" height="1446" alt="The FabStack window: materials and process steps on the left, and the cross-section of an aluminum lift-off in a silicon trench on the right">
+</div>
+<div class="pane" role="tabpanel" id="pane-fabrix" aria-labelledby="tab-fabrix"><div>
+<h3>You describe it, Fabrix prepares the steps</h3>
+<p>Write your process in plain English. Fabrix, the built-in assistant, converts the units and asks when something isn’t clear.</p>
+<p>Nothing changes until you apply the plan. Read it first, because the assistant can make mistakes.</p>
+<p>For freer language, add the <a href="https://huggingface.co/bartowski/Mistral-7B-Instruct-v0.3-GGUF/resolve/main/Mistral-7B-Instruct-v0.3-IQ4_XS.gguf">optional AI model</a> (3.9 GB). It runs on your own computer. <a href="https://github.com/antoniomaisto224/FabStack#add-the-ai-model-optional">See how to add it</a>.</p></div>
+<div class="chat">
+<div class="me">On a 525 µm silicon wafer, deposit 500 nm silicon dioxide and spin 1.5 µm photoresist. Open a central window of 0.4, then etch all the oxide and 2 µm of the silicon. Deposit aluminum and lift off.</div>
+<div class="fx"><strong>How thick should the Aluminum layer be?</strong> Include a unit, such as 50 nm.</div>
+<div class="me">1 µm</div>
+<div class="fx"><strong>Process plan</strong><ol><li>Set substrate: Silicon (525 µm)</li><li>Deposit Silicon Dioxide — 0.5 µm</li><li>Spin coat Photoresist — 1.5 µm</li><li>Lithography — windows 0.3–0.7</li><li>Etch Silicon Dioxide by 0.5 µm</li><li>Etch Silicon by 2 µm</li><li>Deposit Aluminum — 1 µm</li><li>Lift-off Photoresist</li></ol></div>
+</div>
+</div>
+</div></section>
+
 <section id="steps"><div class="wrap">
 <h2>Every step of your process</h2>
 <p class="lead">Give each step a material and its real dimensions, in any order you need.</p>
@@ -126,50 +161,44 @@ footer{padding:44px 0}footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px}foo
 </ul>
 </div></section>
 
-<section class="tint" id="features"><div class="wrap">
-<h2>Plan it here before you enter the cleanroom</h2>
-<p class="lead">Go back to any step to check it, change it, and see what follows. Every thickness stays exact in micrometers.</p>
-<img class="shot wide" src="images/fabstack-main-window.png" width="2418" height="1446" alt="The FabStack window: materials and process steps on the left, and the cross-section of a gold and chromium lift-off on a glass wafer on the right">
+<section class="line" id="features"><div class="wrap">
+<h2>Everything you need to plan a process</h2>
+<p class="lead">Check the whole flow before you enter the cleanroom. Every thickness stays exact in micrometers.</p>
 <div class="feats"><div><h3>Build</h3><ul><li>Step-by-step process list</li><li>Undo, redo and full process history</li><li>Several processes open in tabs</li><li>Change the wafer and every step updates</li><li>Clean and surface-prep steps in the run list</li></ul></div><div><h3>See</h3><ul><li>A cross-section after every step</li><li>Nanometer films visible on thick wafers</li><li>Zoom and detail controls</li><li>Adjust the drawn height of any layer</li><li>Your own colors and text style</li></ul></div><div><h3>Materials and recipes</h3><ul><li>Library of substrates, metals, resists, dielectrics and polymers</li><li>Add and create your own materials</li><li>Deposition methods and etchants per material</li><li>Temperature, time and custom parameters</li><li>Saved recipes and defaults</li></ul></div><div><h3>Save and share</h3><ul><li>Process image with every step (PNG)</li><li>Process document with pictures (Word)</li><li>Step list as text or Word</li><li>Copy the current view</li><li>.fab files with autosave</li></ul></div></div>
 </div></section>
-
-<section class="dark" id="assistant"><div class="wrap split"><div>
-<h2>Or just describe it</h2>
-<p class="lead">Write your process in plain English. Fabrix, the built-in assistant, turns it into steps, converts the units, and asks when something isn’t clear.</p>
-<p>Nothing changes until you apply the plan. Read it first, because the assistant can make mistakes.</p>
-<p>For freer language, add the <a href="https://huggingface.co/bartowski/Mistral-7B-Instruct-v0.3-GGUF/resolve/main/Mistral-7B-Instruct-v0.3-IQ4_XS.gguf">optional AI model</a> (3.9 GB). It runs on your own computer. <a href="https://github.com/antoniomaisto224/FabStack#add-the-ai-model-optional">See how to add it</a>.</p>
-</div>
-<div class="chat">
-<div class="me">On a 525 µm glass wafer, spin 10 µm SU-8 and make a manual litho. Then deposit 20 nm chrome and 100 nm gold, and strip the photoresist.</div>
-<div class="fx">Gold and Chromium will be on top of the photoresist, and a strip only removes exposed resist. <strong>Did you mean lift-off?</strong></div>
-<div class="me">lift-off</div>
-<div class="fx"><strong>Process plan</strong><ol><li>Set substrate: Glass (525 µm)</li><li>Spin coat SU-8 — 10 µm</li><li>Lithography — manual window selection</li><li>Deposit Chromium — 0.02 µm</li><li>Deposit Gold — 0.1 µm</li><li>Lift-off SU-8</li></ol></div>
-</div></div></section>
 
 <section class="tint"><div class="wrap">
 <h2>Share the whole flow</h2>
 <p class="lead">Export every step as one picture for your slides, thesis or lab book. You can also save a Word document with pictures, or a simple step list.</p>
-<figure class="paper wide"><img loading="lazy" src="images/process-export.png" width="2652" height="1050" alt="Seven cross-sections exported from FabStack, from the bare glass wafer to the finished lift-off"><figcaption>Exported from FabStack: a chromium and gold lift-off on glass.</figcaption></figure>
+<figure class="paper wide"><img loading="lazy" src="images/process-export.png" width="2424" height="1041" alt="Eight cross-sections exported from FabStack, from the bare silicon wafer to the finished lift-off"><figcaption>Exported from FabStack: an aluminum lift-off in a silicon trench.</figcaption></figure>
 </div></section>
 
 <section id="install"><div class="wrap">
-<h2>Install FabStack</h2>
-<p class="lead">Install <a href="https://www.python.org/downloads/">Python 3.10 or newer</a>, then <a href="https://github.com/antoniomaisto224/FabStack/archive/refs/heads/main.zip">download FabStack</a> and unzip it. Run these commands inside its folder.</p>
-<div class="install"><div><h3>macOS (Terminal)</h3><pre><code>bash install_mac.sh
-bash run_mac.sh</code></pre></div><div><h3>Windows (PowerShell)</h3><pre><code>powershell -ExecutionPolicy Bypass -File install_windows.ps1
-powershell -ExecutionPolicy Bypass -File run_windows.ps1</code></pre></div></div>
-<p>The first command installs FabStack and the second opens it. Next time, you only need the second one. If something doesn’t work, see the <a href="https://github.com/antoniomaisto224/FabStack/blob/main/INSTALLATION_GUIDE.md">installation guide</a>.</p>
+<h2>Get FabStack</h2>
+<div class="get">
+<div id="mac"><h3>Mac with Apple silicon</h3><p>The ready-made app for M1 and newer. No Python needed.</p><p><a class="btn navy" href="https://github.com/antoniomaisto224/FabStack/releases/latest/download/FabStack-macOS-arm64.dmg">Download for Mac (74 MB)</a></p>
+<p>Open the downloaded file and drag FabStack to Applications.</p></div>
+<div><h3>Windows and Intel Macs</h3><p>Install <a href="https://www.python.org/downloads/">Python 3.10 or newer</a>, then <a href="https://github.com/antoniomaisto224/FabStack/archive/refs/heads/main.zip">download the source</a> and unzip it. Run these commands inside its folder. The first installs FabStack and the second opens it.</p>
+<h4>Windows (PowerShell)</h4><pre><code>powershell -ExecutionPolicy Bypass -File install_windows.ps1
+powershell -ExecutionPolicy Bypass -File run_windows.ps1</code></pre>
+<h4>Intel Mac (Terminal)</h4><pre><code>bash install_mac.sh
+bash run_mac.sh</code></pre>
+<p>If something doesn’t work, see the <a href="https://github.com/antoniomaisto224/FabStack/blob/main/INSTALLATION_GUIDE.md">installation guide</a>.</p></div>
+</div>
 </div></section>
 
-<section class="tint"><div class="wrap faq"><h2>Questions</h2><div><details><summary>Is FabStack really free?</summary><p>Yes. It is free and open source under the MIT License, also for commercial work.</p></details><details><summary>Does it simulate real physics?</summary><p>No. FabStack draws the geometry of your process with exact dimensions. It does not model chemistry, etch rates or yield, and it does not replace cleanroom or safety advice.</p></details><details><summary>Do I need the AI model?</summary><p>No. Everything works without it, and Fabrix then follows simple built-in rules. The optional 3.9 GB model lets you write more freely.</p></details><details><summary>Are my processes sent anywhere?</summary><p>No. FabStack and its optional AI model run on your own computer.</p></details><details><summary>Which computers does it run on?</summary><p>macOS and Windows, with Python 3.10 or newer.</p></details></div></div></section>
+<section class="tint" id="faq"><div class="wrap faq"><h2>FAQ</h2><div><details><summary>Is FabStack really free?</summary><p>Yes, also for commercial work. The source code is under the MIT License. The ready-made app includes PyQt5 and is distributed under the GNU GPL v3.</p></details><details><summary>Does it simulate real physics?</summary><p>No. FabStack draws the geometry of your process with exact dimensions. It does not model chemistry, etch rates or yield, and it does not replace cleanroom or safety advice.</p></details><details><summary>Do I need the AI model?</summary><p>No. Everything works without it, and Fabrix then follows simple built-in rules. The optional 3.9 GB model lets you write more freely.</p></details><details><summary>Are my processes sent anywhere?</summary><p>No. FabStack and its optional AI model run on your own computer.</p></details><details><summary>Which computers does it run on?</summary><p>The ready-made app runs on Macs with Apple silicon and macOS 11 or later. On Windows and Intel Macs, FabStack runs with Python 3.10 or newer.</p></details><details><summary>How do I cite FabStack?</summary><p>On the GitHub page, choose “Cite this repository” to copy the reference.</p></details></div></div></section>
 </main>
-<footer class="dark"><div class="wrap"><span>FabStack is free and open source under the MIT License.</span><a href="https://github.com/antoniomaisto224/FabStack">Source code</a><a href="https://github.com/antoniomaisto224/FabStack/issues">Report a problem</a></div></footer>
+<footer class="dark"><div class="wrap"><span>FabStack 1.2.0</span><a href="https://github.com/antoniomaisto224/FabStack">Source code</a><a href="https://github.com/antoniomaisto224/FabStack/tree/main/licenses">Licenses</a><a href="https://github.com/antoniomaisto224/FabStack/issues">Report a problem</a></div></footer>
 <script>
 const buttons=[...document.querySelectorAll('.steps button')],shapes=document.querySelectorAll('.sim rect');let timer;
-function show(n){shapes.forEach(r=>{const a=+(r.dataset.from??0),b=+(r.dataset.to??6);r.style.opacity=n>=a&&n<=b?1:0});buttons.forEach((b,i)=>i===n?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current'))}
-buttons.forEach((b,i)=>b.addEventListener('click',()=>{clearInterval(timer);show(i)}));show(6);
+function show(n){shapes.forEach(r=>{const a=+(r.dataset.from??0),b=+(r.dataset.to??7);r.style.opacity=n>=a&&n<=b?1:0});buttons.forEach((b,i)=>i===n?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current'))}
+buttons.forEach((b,i)=>b.addEventListener('click',()=>{clearInterval(timer);show(i)}));show(7);
 // Play the process once, unless the visitor prefers no motion.
-if(!matchMedia('(prefers-reduced-motion:reduce)').matches){let n=0;show(0);timer=setInterval(()=>{show(++n);if(n>=6)clearInterval(timer)},1100)}
+if(!matchMedia('(prefers-reduced-motion:reduce)').matches){let n=0;show(0);timer=setInterval(()=>{show(++n);if(n>=7)clearInterval(timer)},1100)}
+const tabs=[...document.querySelectorAll('[role=tab]')];
+function pick(t,focus){tabs.forEach(x=>{const on=x===t;x.setAttribute('aria-selected',on);x.tabIndex=on?0:-1;document.getElementById(x.getAttribute('aria-controls')).hidden=!on});if(focus)t.focus()}
+tabs.forEach((t,i)=>{t.addEventListener('click',()=>pick(t));t.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft')pick(tabs[(i+1)%tabs.length],true)})});pick(tabs[0]);
 </script>
 </body>
 </html>
