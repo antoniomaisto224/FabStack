@@ -194,6 +194,24 @@ venv\Scripts\activate     # Windows
 
 ---
 
+## Uninstalling FabStack
+
+FabStack keeps the optional AI model (3.9 GB), your materials list, and your
+step settings outside the app, so they survive an update.
+
+- **Mac app:** choose **Help → Uninstall FabStack…**. It moves the app and the
+  files you tick to the Bin. Deleting the app in System Settings or dragging it
+  to the Bin removes only the app, because macOS doesn't let it clean up.
+- **Already deleted the Mac app?** In Finder, choose **Go → Go to Folder…**,
+  enter `~/Library/Application Support/FabStack`, and move that folder to the
+  Bin.
+- **Windows app:** uninstall it in **Windows Settings → Apps**. It asks whether
+  to delete the AI model and settings as well.
+- **From source:** choose **Help → Remove FabStack's data…**, then delete the
+  FabStack folder.
+
+Your saved processes (`.fab` files) are never removed.
+
 ## Directory Structure
 
 ```
@@ -227,4 +245,4 @@ FabStack is released under the [MIT License](LICENSE).
 
 ## Version
 
-Current version: 1.2.1 (see [pyproject.toml](pyproject.toml))
+Current version: 1.2.2 (see [pyproject.toml](pyproject.toml))

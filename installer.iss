@@ -57,3 +57,31 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+{ Offer to delete the AI model and the settings together with the program. A
+  silent uninstall keeps them. Only files made by FabStack are deleted. }
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  DataDir: String;
+begin
+  if CurUninstallStep <> usPostUninstall then
+    exit;
+  DataDir := ExpandConstant('{userappdata}\FabStack');
+  if not DirExists(DataDir) then
+    exit;
+  if SuppressibleMsgBox(
+    'Also delete the AI model and your materials and step settings?' + #13#10 + #13#10 +
+    'Your saved processes (.fab files) are not touched.',
+    mbConfirmation, MB_YESNO, IDNO) <> IDYES then
+    exit;
+  DeleteFile(DataDir + '\Mistral-7B-Instruct-v0.3-IQ4_XS.gguf');
+  DelTree(DataDir + '\materials_library.json*', False, True, False);
+  DelTree(DataDir + '\method_defaults.json*', False, True, False);
+  DelTree(DataDir + '\method_recipes.json*', False, True, False);
+  DelTree(DataDir + '\parameter_defaults.json*', False, True, False);
+  { Only succeeds when nothing else is in the folder. }
+  RemoveDir(DataDir);
+  RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\FabStack\FabStack');
+  RegDeleteKeyIfEmpty(HKEY_CURRENT_USER, 'Software\FabStack');
+end;
