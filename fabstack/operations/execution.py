@@ -166,11 +166,15 @@ def _execute_material_operation(
                 mode=etch_mode,
             )
         else:
+            undercut = {}
+            if etch_mode == "isotropic" and hasattr(host, "isotropic_undercut_columns"):
+                undercut["undercut_columns"] = host.isotropic_undercut_columns(depth_um)
             host.xsec.etch_physical(
                 material_index,
                 depth_um=depth_um,
                 mask=mask,
                 mode=etch_mode,
+                **undercut,
             )
         return True
 

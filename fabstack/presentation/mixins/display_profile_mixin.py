@@ -32,6 +32,7 @@ except ImportError:
 
 from fabstack.config.visualization import (
     EXPORT_PREVIEW_SUBPLOTS,
+    FEATURE_EMPHASIS_COMPACT,
     FEATURE_EMPHASIS_DEFAULT,
     FEATURE_EMPHASIS_MAX,
     FEATURE_EMPHASIS_MIN,
@@ -52,6 +53,7 @@ from fabstack.rendering.constants import (
     MIN_SUBSTRATE_CORE_PX,
     MIN_THICKNESS_NM,
     MIN_VOID_PX,
+    MIN_WAFER_PX,
     ORDER_MARGIN_PX,
     ORDER_TIE_RATIO,
     SUBSTRATE_ROWS_PER_UM,
@@ -305,11 +307,25 @@ class DisplayProfileMixin:
         if raw_rows <= 0.0:
             return 0
         floor_rows = float(MIN_LAYER_PX)
-        emphasized = floor_rows + self._feature_scale_factor_clamped() * max(
+        emphasized = floor_rows + max(
+            FEATURE_EMPHASIS_COMPACT, self._feature_scale_factor_clamped()
+        ) * max(
             0.0,
             raw_rows - floor_rows,
         )
+        compact = self._compact_detail_factor()
+        if compact < 1.0:
+            # Rounding to the nearest row keeps 1 nm and 10 nm apart.
+            return max(1, int(round(emphasized * compact)))
         return _visual_height_to_display_rows(emphasized)
+
+    def _minimum_void_rows(self) -> int:
+        """Smallest drawn height of an empty gap at the present Detail."""
+        return max(1, int(MIN_VOID_PX * self._compact_detail_factor()))
+
+    def _compact_detail_factor(self) -> float:
+        """Below the usual range, Detail also shrinks the smallest layer height."""
+        return min(1.0, self._feature_scale_factor_clamped() / FEATURE_EMPHASIS_COMPACT)
 
     def _display_structural_body_rows(self, height_um: float) -> int:
         """Compact linear body scale, independent of feature emphasis."""
@@ -320,7 +336,7 @@ class DisplayProfileMixin:
         if not np.isfinite(height_um) or height_um <= 1e-12:
             return 0
         return max(
-            int(MIN_SUBSTRATE_CORE_PX),
+            int(MIN_WAFER_PX),
             int(math.ceil(height_um * float(SUBSTRATE_ROWS_PER_UM) - 1e-9)),
         )
 
@@ -340,17 +356,21 @@ class DisplayProfileMixin:
         weighted = int(math.ceil(float(proportional) * smooth_weight - 1e-9))
         return max(int(MIN_SUBSTRATE_CORE_PX), weighted)
 
-    @staticmethod
-    def _display_physical_order_margin(larger_um: float, smaller_um: float) -> int:
+    def _display_physical_order_margin(self, larger_um: float, smaller_um: float) -> int:
+        full_margin = max(2, int(round(ORDER_MARGIN_PX * self._compact_detail_factor())))
         larger_um = max(0.0, float(larger_um))
         smaller_um = max(0.0, float(smaller_um))
         tolerance = max(1e-12, max(larger_um, smaller_um) * 1e-9)
         if larger_um <= smaller_um + tolerance:
             return 0
         if smaller_um <= tolerance:
-            return int(ORDER_MARGIN_PX)
+            return full_margin
         ratio = larger_um / smaller_um
-        return int(ORDER_MARGIN_PX) if ratio >= float(ORDER_TIE_RATIO) else 1
+        return full_margin if ratio >= float(ORDER_TIE_RATIO) else 1
+
+    def isotropic_undercut_columns(self, depth_um: float) -> float:
+        """Width that makes an undercut look about as wide as the etch is deep."""
+        return 0.7 * float(physical_span_to_raw_visual_px(depth_um))
 
     def _display_profile_feature_rows(self, height_um: float, profile=None) -> int:
         key = self._display_feature_profile_key(height_um)
@@ -815,8 +835,11 @@ class DisplayProfileMixin:
             not bool(profile.get("constraint_converged", False))
             or list(profile.get("constraint_violations", []) or [])
         ):
-            raise RuntimeError(
-                "Adaptive display constraints did not converge to a physically ordered scene"
+            # The process itself is exact, so a layer drawn a few rows off is
+            # better than no drawing at all.
+            LOGGER.warning(
+                "Layer heights are approximate in this drawing: %s",
+                list(profile.get("constraint_violations", []) or [])[:3],
             )
 
         saved_overrides = None

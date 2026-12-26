@@ -172,13 +172,19 @@ class MaterialsLibraryMixin:
             used.add(color)
         self.material_colors = colors
 
-    def _prompt_material_color(self, exclude_name: str = ""):
+    def _prompt_material_color(self, name: str = "", exclude_name: str = ""):
         """
         Prompt for a material color, rejecting pure white and duplicate active material colors.
         Returns QColor or None if user cancels.
         """
+        # Start from the present colour, or from the usual one for a new material.
+        index = self.material_index(exclude_name) if exclude_name else -1
+        start = (
+            self.material_colors[index] if index >= 0
+            else self._assistant_default_color_for_material(name)
+        )
         while True:
-            color = QColorDialog.getColor()
+            color = QColorDialog.getColor(QColor(self._material_color_hex(start)))
             if not color.isValid():
                 return None
             if self._is_disallowed_material_color(color):
@@ -256,6 +262,9 @@ class MaterialsLibraryMixin:
 
     def _populate_etchant_combo(self, names):
         self.etchant_combo.clear()
+        if list(names) != self._lithography_methods():
+            # Nothing is chosen until the user chooses it.
+            self.etchant_combo.addItem("", "")
         for base in names:
             base_ascii = chem_normalize_ascii(base)
             pretty = chem_subs_unicode(base_ascii)
@@ -1087,7 +1096,7 @@ class MaterialsLibraryMixin:
                 f"{name} is already in this project.",
             )
             return
-        color = self._prompt_material_color()
+        color = self._prompt_material_color(name)
         if color is None:
             return
         color_hex = color.name()
@@ -1228,7 +1237,7 @@ class MaterialsLibraryMixin:
                 f"{name} is already in this project.",
             )
             return
-        color = self._prompt_material_color()
+        color = self._prompt_material_color(name)
         if color is None:
             return
         color_hex = color.name()

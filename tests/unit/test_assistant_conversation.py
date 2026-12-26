@@ -12,6 +12,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt5.QtWidgets import QApplication  # noqa: E402
 
+from fabstack.materials.colors import MATERIAL_COLORS  # noqa: E402
 from fabstack.presentation.main_window import MainWindow  # noqa: E402
 
 
@@ -244,6 +245,153 @@ class AssistantConversationTests(unittest.TestCase):
                         f"deposit 0.25 µm gold, then {text}", self.window._build_assistant_context())
                 self.assertAlmostEqual(plan["commands"][-1]["depth_um"], depth)
                 self.assertEqual(plan["doubts"], [])
+
+    def test_written_windows_are_used_as_written(self):
+        for window, mode, expected in (
+            ("0.3 to 0.4", "manual", [(0.3, 0.4)]),
+            ("central window from 0.3 to 0.4", "auto", [(0.3, 0.4)]),
+            ("0.1 to 0.2 and 0.6 to 0.8", "manual", [(0.1, 0.2), (0.6, 0.8)]),
+            ("central window of 0.2 and one from 0.7 to 0.8", "auto", [(0.7, 0.8), (0.4, 0.6)]),
+            ("central window of 0.4", "auto", [(0.3, 0.7)]),
+        ):
+            with self.subTest(window=window):
+                spin = {"operation": "Spincoating", "material": "Photoresist", "thickness": "2 µm", "method": "manual"}
+                litho = {"operation": "Lithography", "material": "Photoresist",
+                         "window": window, "windowing_mode": mode}
+                plan = self._plan(f"spin 2 µm photoresist and open {window}", spin, litho)
+                self.assertNotIn("method", plan["commands"][-2])
+                self.assertNotEqual(plan["commands"][-1].get("windowing_mode"), "manual")
+                found = plan["commands"][-1]["windows"]
+                self.assertTrue(np.allclose(sorted(found), sorted(expected)), found)
+        litho = {"operation": "Lithography", "material": "Photoresist", "window": "", "windowing_mode": "manual"}
+        plan = self._plan("define the windows manually", litho)
+        self.assertEqual(plan["commands"][-1]["windowing_mode"], "manual")
+
+    def test_second_window_etches_the_mask_before_the_silicon(self):
+        nitride, silicon, resist = "Silicon Nitride (Si3N4)", "Silicon (Si)", "Photoresist"
+        for command in (
+            _operation("Deposit", nitride, thickness_um=1.0),
+            _operation("Spincoating", resist, thickness_um=2.0),
+            _operation("Lithography", resist, windows=[[0.3, 0.4]]),
+            _operation("Etch", nitride, depth_um=1.0, etch_mode="anisotropic"),
+            _operation("Etch", silicon, depth_um=1.0, etch_mode="isotropic"),
+            _operation("Strip material", resist),
+            _operation("Spincoating", resist, thickness_um=2.0),
+        ):
+            self.assertTrue(self.window._execute_assistant_command(command)[0], command)
+        plan = self._plan(
+            "open 0.5 to 0.6, etch all the silicon nitride, then 5 µm silicon",
+            {"operation": "Lithography", "material": resist, "window": "0.5 to 0.6"},
+            {"operation": "Etch", "material": nitride, "depth": "all", "etch_mode": "anisotropic"},
+            {"operation": "Etch", "material": silicon, "depth": "5 µm", "etch_mode": "isotropic"},
+        )
+        etches = [(c["material"], c["depth_um"]) for c in plan["commands"] if c.get("operation") == "Etch"]
+        self.assertEqual(etches, [(nitride, 1.0), (silicon, 5.0)])
+
+    def test_clean_without_a_material_uses_the_layer_on_top(self):
+        clean = {"operation": "Clean / Surface prep"}
+        oxide = {"operation": "Deposit", "material": "Silicon Dioxide (SiO2)", "thickness": "500 nm"}
+        etch = {"operation": "Etch", "material": "Silicon Dioxide (SiO2)", "depth": "100 nm"}
+        plan = self._plan("clean the surface, deposit 500 nm silicon dioxide", clean, oxide)
+        self.assertEqual(plan["status"], "ready")
+        cleaned = [c["material"] for c in plan["commands"] if c.get("operation") == clean["operation"]]
+        self.assertEqual(cleaned, ["Silicon (Si)"])
+        plan = self._plan("deposit 500 nm silicon dioxide and clean", oxide, clean)
+        self.assertEqual(plan["commands"][-1]["material"], "Silicon Dioxide (SiO2)")
+        plan = self._plan("etch 100 nm of silicon dioxide and clean", oxide, etch, clean)
+        self.assertEqual(plan["status"], "needs_clarification")
+
+    def test_a_wafer_is_drawn_thicker_than_thinner_layers(self):
+        silicon, oxide = "Silicon (Si)", "Silicon Dioxide (SiO2)"
+
+        def drawn(*commands):
+            for command in commands:
+                self.assertTrue(self.window._execute_assistant_command(command)[0], command)
+            xsec = self.window.xsec
+            self.window._display_grid_auto(xsec.grid, row_heights_um=xsec.copy_row_heights())
+            column = self.window._last_display_remap_info["column_segments"][0]
+            return [segment["display_end"] - segment["display_start"] for segment in column]
+
+        for wafer in (20.0, 100.0, 200.0, 525.0):
+            self.window.reset_wafer()
+            layer, body = drawn(
+                {"action": "set_substrate", "material": silicon, "thickness_um": wafer},
+                _operation("Deposit", oxide, thickness_um=5.0))
+            self.assertGreater(body, layer, wafer)
+        self.window.reset_wafer()
+        thinned, buried, handle = drawn(
+            {"action": "set_substrate", "material": silicon, "thickness_um": 20.0},
+            _operation("Deposit", oxide, thickness_um=1.0),
+            _operation("Bond", silicon, thickness_um=10.0),
+            _operation("Etch", silicon, depth_um=7.0, etch_mode="anisotropic"))
+        self.assertGreater(thinned, buried)
+        self.assertGreater(handle, thinned)
+
+    def test_low_detail_shrinks_layers_but_keeps_their_order(self):
+        for command in (
+            {"action": "set_substrate", "material": "Silicon (Si)", "thickness_um": 200.0},
+            _operation("Deposit", "Titanium", thickness_um=0.005),
+            _operation("Deposit", "Gold", thickness_um=0.05),
+            _operation("Spincoating", "Photoresist", thickness_um=5.0),
+        ):
+            self.assertTrue(self.window._execute_assistant_command(command)[0], command)
+        xsec = self.window.xsec
+        heights = {}
+        for detail in (0.05, 0.10, 0.25, 0.50):
+            self.window.feature_scale_factor = detail
+            self.window._display_grid_auto(xsec.grid, row_heights_um=xsec.copy_row_heights())
+            heights[detail] = [
+                segment["display_end"] - segment["display_start"]
+                for segment in self.window._last_display_remap_info["column_segments"][0]
+            ]
+            resist, gold, titanium, wafer = heights[detail]
+            self.assertTrue(wafer > resist > gold > titanium > 0, heights[detail])
+        self.assertEqual(heights[0.05], heights[0.10])
+        self.assertLess(heights[0.10][0], heights[0.25][0] / 2)
+        self.assertEqual(len({rows[-1] for rows in heights.values()}), 1)
+
+    def test_materials_have_their_usual_colours(self):
+        for material, colour in (("Titanium", "#74798a"), ("Gold", "#d4af37"), ("Copper", "#c8703a")):
+            self.window._assistant_ensure_material(material)
+            index = self.window.material_names.index(material)
+            self.assertEqual(self.window.material_colors[index], colour)
+        self.assertEqual(len(set(MATERIAL_COLORS.values())), len(MATERIAL_COLORS))
+
+    def test_steps_show_only_values_that_were_set(self):
+        window, resist, oxide = self.window, "Photoresist", "Silicon Dioxide (SiO2)"
+        window.parameter_classes = [
+            {"name": "Temperature", "unit": "°C"}, {"name": "Time", "unit": "s"},
+        ]
+        for material in (resist, oxide):
+            window._assistant_ensure_material(material)
+
+        def apply(operation, material):
+            window.op_combo.setCurrentIndex(window.op_combo.findText(operation))
+            window.material_combo.setCurrentIndex(window._material_combo_index_by_full_name(material))
+            window.thick_spin.setValue(1.0)
+            window.depth_spin.setValue(0.5)
+            window.apply_operation()
+            return window.history[-1]["title"]
+
+        self.assertEqual(apply("Deposit", oxide).count("°C"), 0)
+        self.assertEqual(apply("Spincoating", resist), "Spin coat Photoresist (1 µm)")
+        window.temp_spin.setValue(3000)
+        self.assertIn("3000 rpm", apply("Spincoating", resist))
+        self.assertEqual(apply("Strip material", resist), "Strip Photoresist")
+        self.assertEqual(
+            apply("Etch", oxide), "Etch Silicon Dioxide (SiO2) (0.5 µm) anisotropic")
+        window._set_etchant_combo_value("HF")
+        window.temp_spin.setValue(25.0)
+        window.depth_spin.setValue(0.1)
+        window.apply_operation()
+        self.assertIn("HF — 25.0 °C", window.history[-1]["title"])
+        self.assertEqual(apply("Spincoating", resist), "Spin coat Photoresist (1 µm)")
+        self.assertEqual(apply("Strip material", resist), "Strip Photoresist")
+
+    def test_plan_shows_the_bake_settings(self):
+        label = self.window._assistant_command_label(
+            _operation("Bake/Annealing", "Photoresist", temperature_c=110.0, time_s=60.0))
+        self.assertEqual(label, "Bake / anneal Photoresist — 110 °C · 60 s")
 
     def test_all_of_a_layer_uses_its_thickness(self):
         oxide = {"operation": "Deposit", "material": "Silicon Dioxide (SiO2)", "thickness": "500 nm"}

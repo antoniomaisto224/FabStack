@@ -614,6 +614,7 @@ class CrossSection:
         if not intervals:
             return
         self._discard_visual_geometry_type("isotropic_etch_front")
+        self._discard_visual_geometry_type("undercut_tops")
         shift = self._insert_boundaries_um([y for _, y0, y1 in intervals for y in (y0, y1)])
         self._ensure_structural_roles()
         self._ensure_planarizer_roles()
@@ -692,6 +693,7 @@ class CrossSection:
             return
 
         self._discard_visual_geometry_type("isotropic_etch_front")
+        self._discard_visual_geometry_type("undercut_tops")
         top = float(self._row_edges_um()[self._top_index_global()])
         interval = (top - thickness_um, top)
         shift = self._insert_boundaries_um(interval)
@@ -715,9 +717,13 @@ class CrossSection:
         mask=None,
         mode: str = "anisotropic",
         lateral_factor: float = 1.0,
+        undercut_columns: float = None,
     ):
         """
         Etch exact physical depth from exposed selected material.
+
+        ``undercut_columns`` widens an isotropic undercut to that many columns,
+        so it is drawn at the same stretched scale as the depth.
         """
         depth_um = float(depth_um)
         if depth_um <= 0.0:
@@ -730,24 +736,20 @@ class CrossSection:
             raise ValueError("Mask width does not match cross-section width")
 
         mode_norm = (mode or "anisotropic").lower()
+        if mode_norm == "isotropic" and undercut_columns:
+            self._etch_rounded_isotropic(material_index, depth_um, mask, float(undercut_columns))
+            return
         if mode_norm == "isotropic" and lateral_factor > 0.0:
             self._etch_physical_isotropic(material_index, depth_um, mask, lateral_factor)
             return
 
         edges = self._row_edges_um()
         intervals = []
-        for x in range(self.width):
-            if not mask[x]:
-                continue
+        surfaces = self._window_surfaces(material_index, mask)
+        for x, surface in surfaces.items():
             col = self.grid[:, x]
-            non_void = np.where(col != self.void_index)[0]
-            if non_void.size == 0:
-                continue
-            row = int(non_void.min())
-            if col[row] != material_index:
-                continue
-
-            remaining = depth_um
+            row = int(np.where(col != self.void_index)[0].min())
+            remaining = depth_um - (float(edges[row]) - surface)
             while row < self.grid.shape[0] and remaining > _EPS_UM and col[row] == material_index:
                 row_start = float(edges[row])
                 row_height = float(self.row_heights_um[row])
@@ -774,12 +776,189 @@ class CrossSection:
                 self.planarizer_role_grid[rows[selected], x] = 0
         if shift:
             intervals = [(x, y0 + shift, y1 + shift) for x, y0, y1 in intervals]
+        self._set_undercut_tops(material_index, {
+            x: y for x, y in self._undercut_tops(material_index).items() if x not in surfaces
+        })
         self._append_etch_depth_feature(
             material_index,
             mode_norm,
             intervals,
             depth_um,
         )
+        self._merge_adjacent_equal_rows()
+
+    def _undercut_tops(self, material_index: int):
+        """Column -> original surface, where only a widened undercut removed it."""
+        for item in self.visual_geometry:
+            if (
+                isinstance(item, dict) and item.get("type") == "undercut_tops"
+                and int(item.get("material_index", -1)) == int(material_index)
+            ):
+                return {int(x): float(y) for x, y in item.get("polyline", [])}
+        return {}
+
+    def _set_undercut_tops(self, material_index: int, tops):
+        self.visual_geometry = [
+            item for item in self.visual_geometry
+            if not isinstance(item, dict) or item.get("type") != "undercut_tops"
+            or int(item.get("material_index", -1)) != int(material_index)
+        ]
+        if tops:
+            self.visual_geometry.append({
+                "type": "undercut_tops",
+                "material_index": int(material_index),
+                "polyline": [(int(x), float(y)) for x, y in sorted(tops.items())],
+            })
+
+    def _window_surfaces(self, material_index: int, mask):
+        """Column -> surface to measure an etch from, for each exposed column.
+
+        A drawn undercut is wider than the real one. A window that opens over it
+        is therefore etched from the original surface, not from the curve.
+        """
+        edges = self._row_edges_um()
+        surfaces = {}
+        for x in np.where(mask)[0]:
+            rows = np.where(self.grid[:, x] != self.void_index)[0]
+            if rows.size and self.grid[rows.min(), x] == material_index:
+                surfaces[int(x)] = float(edges[rows.min()])
+        tops = self._undercut_tops(material_index)
+        for first, last in self._contiguous_column_segments(surfaces):
+            columns = range(first, last + 1)
+            originals = {round(tops[x], 9) for x in columns if x in tops}
+            originals |= {round(surfaces[x], 9) for x in columns if x not in tops}
+            if len(originals) == 1:
+                for x in columns:
+                    surfaces[x] = tops.get(x, surfaces[x])
+        return surfaces
+
+    def _etch_rounded_isotropic(self, material_index: int, depth_um: float, mask, reach: float):
+        """
+        Etch the opening to the exact depth and round the undercut beside it.
+
+        Heights are drawn with a fifth-root scale (see rendering.constants), so
+        the depth under the mask follows that scale to look like a quarter
+        circle on screen. Only the opening carries the exact physical depth.
+        """
+        self._ensure_structural_roles()
+        openings = []
+        edges = self._row_edges_um()
+        surfaces = self._window_surfaces(material_index, mask)
+        for x, y0 in surfaces.items():
+            row = int(np.where(self.grid[:, x] != self.void_index)[0].min())
+            available = (
+                self._contiguous_exposed_material_depth_um(x, material_index)
+                + float(edges[row]) - y0
+            )
+            is_body = bool(self.structural_role_grid[row, x])
+            last = openings[-1] if openings else None
+            if (
+                last and x == last[1] + 1
+                and abs(y0 - last[2]) <= _EPS_UM
+                and abs(available - last[3]) <= _EPS_UM
+            ):
+                last[1] = x
+            else:
+                openings.append([x, x, y0, available, is_body])
+        if not openings:
+            return
+
+        def rounded_depth(across, depth, available, is_body):
+            """Physical depth at 0..1 across the undercut that looks round on screen."""
+            down = float(np.sqrt(max(0.0, 1.0 - across ** 2)))
+            if is_body:
+                return min(available, depth * down ** 5)
+            full = available ** 0.2
+            left = max(0.0, available - depth) ** 0.2
+            down = min(1.0, down * max(1.0, depth / available))
+            return available - (full - (full - left) * down) ** 5
+
+        def earlier_undercut(x, y0):
+            """Height of the pocket an earlier isotropic etch left beside the opening."""
+            if not 0 <= x < self.width:
+                return 0.0
+            edges = self._row_edges_um()
+            top = y0
+            for row in range(int(np.searchsorted(edges, y0 + _EPS_UM)) - 1, -1, -1):
+                value = self.grid[row, x]
+                if value == self.void_index:
+                    top = float(edges[row])
+                elif value != material_index or top < y0:
+                    return y0 - top if row >= 0 and top < y0 else 0.0
+            return 0.0
+
+        # Column, highest side wall it may reach, bottom of the etch.
+        cuts = []
+        for index, (first, last, y0, available, is_body) in enumerate(openings):
+            bottom = y0 + min(depth_um, available)
+            cuts.extend((x, y0, bottom, False) for x in range(first, last + 1))
+            # An isotropic etch is symmetric about its opening, so the side with
+            # less room sets both. Pockets of nearby windows may overlap.
+            room = []
+            if first > 0:
+                room.append(0.8 * first)
+            if last < self.width - 1:
+                room.append(0.8 * (self.width - 1 - last))
+            for other in openings[max(0, index - 1):index] + openings[index + 1:index + 2]:
+                if other[1] == first - 1 or other[0] == last + 1:
+                    # Beside an unmasked step, the wall moves into the step.
+                    room.append(0.35 * (other[1] - other[0] + 1))
+            for step, start in ((-1, first), (1, last)):
+                pocket = earlier_undercut(start + step, y0)
+                depth = depth_um + pocket
+                wide = reach * (depth / depth_um) ** 0.2
+                columns = int(round(max(depth, min([wide, *room]))))
+                for i in range(1, columns + 1):
+                    x = start + step * i
+                    if not 0 <= x < self.width:
+                        break
+                    down = rounded_depth((i - 0.5) / columns, depth, available + pocket, is_body)
+                    cuts.append((x, y0 - pocket, y0 - pocket + down, not pocket))
+
+        shift = self._insert_boundaries_um([y for _, y0, y1, _ in cuts for y in (y0, y1)])
+        edges = self._row_edges_um()
+        self._ensure_structural_roles()
+        self._ensure_planarizer_roles()
+        removed = np.zeros_like(self.grid, dtype=bool)
+        for x, y0, y1, sideways in cuts:
+            rows = self._row_indices_inside_um(y0 + shift, y1 + shift)
+            removed[rows, x] |= self.grid[rows, x] == material_index
+            if sideways:
+                # An open side wall of the same material etches back as well.
+                row = int(np.searchsorted(edges, y0 + shift - _EPS_UM)) - 1
+                while row >= 0 and self.grid[row, x] in (material_index, self.void_index):
+                    removed[row, x] |= self.grid[row, x] == material_index
+                    row -= 1
+
+        tops = {x: y for x, y in self._undercut_tops(material_index).items() if x not in surfaces}
+        for x, y0, _y1, _sideways in cuts:
+            if x not in surfaces:
+                tops.setdefault(x, y0 + shift)
+        self._set_undercut_tops(material_index, tops)
+
+        intervals = [
+            (int(x), float(edges[row]), float(edges[row + 1]))
+            for row, x in np.argwhere(removed)
+        ]
+        self.grid[removed] = self.void_index
+        self.structural_role_grid[removed] = 0
+        self.planarizer_role_grid[removed] = 0
+        # Outline the new surface: the floor below the lowest cell removed.
+        floors = {}
+        for row, x in np.argwhere(removed):
+            floors[int(x)] = float(edges[row + 1])
+        self._discard_visual_geometry_type("isotropic_etch_front")
+        self.visual_geometry.append({
+            "type": "isotropic_etch_front",
+            "material_index": int(material_index),
+            "depth_um": float(depth_um),
+            "lateral_um": float(depth_um),
+            "polylines": [
+                [(float(x), floors[x]) for x in range(first, last + 1)]
+                for first, last in self._contiguous_column_segments(floors)
+            ],
+        })
+        self._append_etch_depth_feature(material_index, "isotropic", intervals, depth_um)
         self._merge_adjacent_equal_rows()
 
     def _etch_physical_isotropic(self, material_index: int, depth_um: float, mask, lateral_factor: float):

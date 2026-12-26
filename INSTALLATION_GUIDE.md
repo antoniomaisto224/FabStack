@@ -227,4 +227,4 @@ FabStack is released under the [MIT License](LICENSE).
 
 ## Version
 
-Current version: 1.2.0 (see [pyproject.toml](pyproject.toml))
+Current version: 1.2.1 (see [pyproject.toml](pyproject.toml))

@@ -29,6 +29,7 @@ from fabstack.assistant.planner import (
     _canonical_material,
     _coerce_bool,
 )
+from fabstack.materials.colors import natural_color
 from fabstack.terminology import operation_label
 
 LOGGER = logging.getLogger(__name__)
@@ -879,9 +880,14 @@ class LlmAssistantMixin:
                     details.append("inverted")
                 suffix = f" — {' · '.join(details)}" if details else ""
                 return f"Lithography {mat}{suffix}"
-            if method:
-                return f"{display_op} {mat} — {method}".strip()
-            return f"{display_op} {mat}".strip()
+            details = [method] if method else []
+            if op == "Bake/Annealing":
+                if "temperature_c" in command:
+                    details.append(f"{float(command['temperature_c']):g} °C")
+                if "time_s" in command:
+                    details.append(f"{float(command['time_s']):g} s")
+            suffix = f" — {' · '.join(details)}" if details else ""
+            return f"{display_op} {mat}{suffix}".strip()
         return "Unsupported step"
 
     def _apply_assistant_pending_plan(self):
@@ -1468,19 +1474,7 @@ class LlmAssistantMixin:
         return True
 
     def _assistant_default_color_for_material(self, material):
-        category = self._assistant_material_category(material)
-        colors = {
-            "Substrates": "#b0b0b0",
-            "Dielectrics": "#79aee6",
-            "Polymers": "#64b58a",
-            "Photoresists": "#c37ad9",
-            "Metals": "#d4af37",
-            "Ceramics": "#9a8f7a",
-            "Solvents": "#8bc6ff",
-            "Developers": "#7fc6a4",
-            "Etchants": "#f08f5f",
-        }
-        preferred = colors.get(category, "#cccccc")
+        preferred = natural_color(material, self._assistant_material_category(material))
         if hasattr(self, "_unique_material_color"):
             return self._unique_material_color(preferred, exclude_name=material)
         return preferred
@@ -1513,7 +1507,9 @@ class LlmAssistantMixin:
                 except (TypeError, ValueError):
                     thickness = 0.0
                 if thickness > 0.0:
-                    layers.append({"material": material, "thickness_um": thickness})
+                    layers.append({
+                        "material": material, "thickness_um": thickness, "full_um": thickness,
+                    })
                 continue
 
             if op == "Etch":
@@ -1529,6 +1525,16 @@ class LlmAssistantMixin:
                     take = min(float(layer.get("thickness_um", 0.0) or 0.0), remaining)
                     layer["thickness_um"] = max(0.0, float(layer.get("thickness_um", 0.0) or 0.0) - take)
                     remaining -= take
+                # A window only opens the layer there. The rest is still under
+                # the next mask, at its full thickness.
+                grid = np.asarray(item.get("grid"))
+                present = {
+                    str(self.material_names[int(index)]) for index in np.unique(grid)
+                    if 0 <= int(index) < len(self.material_names)
+                } if grid.ndim == 2 else set()
+                for layer in layers:
+                    if layer["thickness_um"] <= 1e-12 and layer["material"] in present:
+                        layer["thickness_um"] = layer["full_um"]
                 layers = [layer for layer in layers if float(layer.get("thickness_um", 0.0) or 0.0) > 1e-12]
                 continue
 

@@ -1543,20 +1543,20 @@ class ArchitectureContractTests(unittest.TestCase):
                 "numpy",
                 "fabstack.rendering.constants",
                 "fabstack.rendering.contracts",
+                "fabstack.rendering.undercut",
             },
             "segment_targets.py": {
                 "numpy",
-                "fabstack.rendering.constants",
                 "fabstack.rendering.contracts",
+                "fabstack.rendering.undercut",
             },
         }
         expected_constant_imports = {
             "scene_constraints.py": {
                 "MAX_CONSTRAINT_PASSES",
                 "MIN_SUBSTRATE_CORE_PX",
-                "MIN_VOID_PX",
             },
-            "segment_targets.py": {"MIN_VOID_PX"},
+            "segment_targets.py": set(),
         }
         for filename, expected_modules in expected_service_imports.items():
             path = package_root / "rendering" / filename
@@ -1839,13 +1839,13 @@ class ArchitectureContractTests(unittest.TestCase):
         )
         self.assertEqual(
             hashlib.sha256(planner_class_source.encode("utf-8")).hexdigest(),
-            "e5a86f381726f3697cd02a8e2929ff7cb4b312e8ac2166ad5873836facf9e684",
+            "01963e3c67b3dd6eb067cd36785f5576d02a2c6a0686adcd2fa1425394977122",
         )
         self.assertEqual(
             hashlib.sha256(
                 ast.dump(planner_class, include_attributes=False).encode("utf-8")
             ).hexdigest(),
-            "93449ba8e995c40ba1a7032bc826fda134efbd1463807ca7194de19a5ee6d752",
+            "7ce6e4d23839a05d1fd1128c03b90a35b6821f048656a3f35a7dc9f1d8c3f971",
         )
 
         prompt_path = package_root / "assistant" / "prompts.py"
@@ -2116,7 +2116,7 @@ class ArchitectureContractTests(unittest.TestCase):
         self.assertEqual(len(remaining_function_hashes), 87)
         self.assertEqual(
             hashlib.sha256(json.dumps(remaining_function_hashes, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest(),
-            "0acd0fe3ad6ae0237857e5b98e9424f0ab67d3febe436d02876048e2e73c095b",
+            "c9e9776fb544228dcc927471f9eaf2a66f8be57c134523071237fbf9cd76d0de",
         )
 
         primitive_cases = {
@@ -2425,7 +2425,7 @@ def _apply_process_step_to_current_xsec(self, step: dict) -> bool:
                     "utf-8"
                 )
             ).hexdigest(),
-            "f5cb94107a09fb649c46046e5d195a662a89b33ceba67da9fdaaa100035cac4d",
+            "18871f1f6c25883841e0c11ed53f2e870ee6b095b57893cbce7c5a2de25cf092",
         )
         lithography_branch = operation_branch(
             restored_apply_operation,
@@ -2464,7 +2464,7 @@ else:
                     "utf-8"
                 )
             ).hexdigest(),
-            "b61d749d51b4ffb5c80649f0167e128e961ac1a4ec96c647920203c1f495cca2",
+            "54f75c8719374300cc0f1eb92061efe013ff4420fd446f9680f4fc5281b5f7d9",
         )
         bake_branch = operation_branch(restored_apply_operation, "Bake/Annealing")
         bake_assignment_index = next(
@@ -2509,7 +2509,7 @@ self.xsec.grid = grid
                     "utf-8"
                 )
             ).hexdigest(),
-            "720bf7e97e4f382f9b822e29b06e9549b04a35394aa642c682ad9352a9653e62",
+            "c3594d9a9cd2c45768472aa30b4fbd257defc9d6be1d3021a5fe2ba9b51ea185",
         )
         etch_branch = operation_branch(restored_apply_operation, "Etch")
         positive_depth_branch = next(
@@ -2550,7 +2550,7 @@ self.xsec.grid = grid
                     "utf-8"
                 )
             ).hexdigest(),
-            "77de97ce7985a0e790faf381355be8d6d35a7d3704982a88217e1b31cbf25636",
+            "99b3a87499b5de5fca421e02aad925a009f6ccb75ff9cdfb6cfb5ca92d5d5d1e",
         )
         ui_old_equivalents = {
             "Deposit": "self.xsec.deposit_physical(mat_index, float(thick_um))",
@@ -2576,7 +2576,7 @@ self.xsec.grid = grid
                     "utf-8"
                 )
             ).hexdigest(),
-            "14e386b9560c325e7ae9d95231a48c172fdfc1acae8e20db6e47adb740c48bc9",
+            "7bb58f67812e6e68c32b8fc6650eb5214f0ceb9f827b8cd13413026510e770fd",
         )
 
         execution_path = package_root / "operations" / "execution.py"
@@ -2866,11 +2866,11 @@ else:
         expected_body_hashes = {
             Path("rendering/scene_constraints.py"): (
                 "build_scene_constraint_profile",
-                "c637eaeea5bd7b7b793417c4602a4d3e7f9f509c99fb96d6f355d3bea44d85e4",
+                "dd71db566b199c89cfef8f2debaa2a0036e7e4c1c6ebff4c358c5ab9fbec898f",
             ),
             Path("rendering/segment_targets.py"): (
                 "build_material_column_segments_with_targets",
-                "eaa4866345bab5bd55be8ac5e27da5f4dfbd4a105b7b0c081db8b747065b9002",
+                "52420a4190acf5b899ef050cc228581c8998d2d378e788bd34e2cba27cf92e3b",
             ),
         }
         for relative_path, (function_name, expected_hash) in expected_body_hashes.items():
@@ -2894,6 +2894,8 @@ else:
             ),
         )
         expected_plotting_methods = {
+            "_compact_detail_factor",
+            "_minimum_void_rows",
             "_active_history_index_for_view",
             "_add_export_logo_to_axis",
             "_apportion_display_rows",
@@ -2983,6 +2985,7 @@ else:
             "export_step_list_txt",
             "export_step_list_word",
             "finalise_visualisation",
+            "isotropic_undercut_columns",
             "on_canvas_mouse_move",
             "on_canvas_mouse_press",
             "on_canvas_mouse_release",
@@ -2998,7 +3001,7 @@ else:
             for name, value in base.__dict__.items()
             if callable(value) and not name.startswith("__")
         }
-        self.assertEqual(len(expected_plotting_methods), 97)
+        self.assertEqual(len(expected_plotting_methods), 100)
         self.assertEqual(actual_plotting_methods, expected_plotting_methods)
         self.assertIs(legacy_library.LibraryManagerDialog, LibraryManagerDialog)
         self.assertEqual(

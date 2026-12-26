@@ -7,9 +7,9 @@ import numpy as np
 from fabstack.rendering.constants import (
     MAX_CONSTRAINT_PASSES,
     MIN_SUBSTRATE_CORE_PX,
-    MIN_VOID_PX,
 )
 from fabstack.rendering.contracts import SceneConstraintHost
+from fabstack.rendering.undercut import flat_scene_sources
 
 
 def build_scene_constraint_profile(host: SceneConstraintHost, sources, profile):
@@ -39,7 +39,7 @@ def build_scene_constraint_profile(host: SceneConstraintHost, sources, profile):
         feature_values[key] = height
         return key
 
-    for source in sources or []:
+    for source in flat_scene_sources(sources):
         if len(source) >= 3:
             _source_index, grid, row_heights = source[:3]
             structural_roles = source[3] if len(source) >= 4 else None
@@ -201,10 +201,13 @@ def build_scene_constraint_profile(host: SceneConstraintHost, sources, profile):
                         ))
                         path_groups.setdefault(source_id, []).append(segment)
                     for group in path_groups.values():
-                        key = remember(sum(
+                        group_um = sum(
                             max(0.0, float(segment.get("height_um", 0.0)))
                             for segment in group
-                        ))
+                        )
+                        if group_um <= 1e-9:
+                            continue  # Rounding, not a layer.
+                        key = remember(group_um)
                         if key is not None:
                             positive_keys.append(key)
                             ordinary_feature_keys.add(key)
@@ -217,6 +220,8 @@ def build_scene_constraint_profile(host: SceneConstraintHost, sources, profile):
                         if body_nominal_um <= 1e-12:
                             continue
                         removed_um = max(0.0, body_nominal_um - current_um)
+                        if removed_um <= max(1e-9, body_nominal_um * 1e-9):
+                            continue  # Rounding, not an etch.
                         key = remember(removed_um)
                         if key is not None:
                             negative_keys.append(key)
@@ -557,7 +562,7 @@ def build_scene_constraint_profile(host: SceneConstraintHost, sources, profile):
                     if not in_recess:
                         continue
                     if material_idx == int(host.VOID_INDEX):
-                        minimum_recess_rows += len(in_recess) * int(MIN_VOID_PX)
+                        minimum_recess_rows += len(in_recess) * host._minimum_void_rows()
                         continue
                     if bool(group[0].get("is_structural_body", False)):
                         continue
@@ -939,6 +944,15 @@ def build_scene_constraint_profile(host: SceneConstraintHost, sources, profile):
                 })
         return groups
 
+    def rows_above_thinner_layers(body_um):
+        """Rows that keep a thinned wafer taller than every layer thinner than it."""
+        required = 0
+        for key in ordinary_feature_keys:
+            margin = host._display_physical_order_margin(body_um, feature_values[key])
+            if margin > 0:
+                required = max(required, int(resolved[key]) + int(margin))
+        return required
+
     def resolved_structural_body_rows():
         """Return final body budgets for the current feature fixed point."""
         rows_by_body = {
@@ -974,6 +988,10 @@ def build_scene_constraint_profile(host: SceneConstraintHost, sources, profile):
                         int(core_requirement),
                         int(gap_rows) + int(remaining_margin),
                     )
+                core_requirement = max(
+                    int(core_requirement),
+                    rows_above_thinner_layers(remaining_um),
+                )
             rows_by_body[body_id] = max(
                 int(rows_by_body.get(
 
@@ -1158,7 +1176,7 @@ def build_scene_constraint_profile(host: SceneConstraintHost, sources, profile):
             depth_um = feature_values[gap_key]
             nominal_um = float(context.get("nominal_um", default_nominal_um) or 0.0)
             compact_body_rows = host._display_structural_body_rows(nominal_um)
-            minimum_void_rows = int(context.get("void_count", 0)) * int(MIN_VOID_PX)
+            minimum_void_rows = int(context.get("void_count", 0)) * host._minimum_void_rows()
             minimum_recess_rows = max(
                 minimum_void_rows,
                 int(context.get("minimum_recess_rows", 0)),

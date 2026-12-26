@@ -194,8 +194,8 @@ class LocalStepPlanner:
         try:
             reply = self._parse_command_json(raw)
             for command in reply.get("commands", []):
-                # A material name is never a method.
-                if isinstance(command, dict) and command.get("method") in set(_iter_materials(context)):
+                # A material name or a windowing mode is never a method.
+                if isinstance(command, dict) and command.get("method") in {*_iter_materials(context), "manual", "auto"}:
                     del command["method"]
             fills = self._resolve_fills(reply, context)
             plan = self._sanitize_command_plan(reply, context)
@@ -827,6 +827,21 @@ class LocalStepPlanner:
         # "window" gives the reader its context when only "0.2 to 0.4" was copied.
         return _extract_lithography_windows(f"window {text}")
 
+    @staticmethod
+    def _layer_on_top(commands: List[Dict], context: Dict) -> str:
+        """The layer that covers the whole wafer now, or "" when that is unclear."""
+        for command in reversed(commands):
+            if command["action"] == "add_material" or command.get("operation") in {
+                "Clean / Surface prep", "Bake/Annealing",
+            }:
+                continue
+            covers = command["action"] == "set_substrate" or command.get("operation") in {
+                "Deposit", "Spincoating", "Bond",
+            }
+            return command["material"] if covers else ""
+        present = context.get("wafer_materials", []) or []
+        return str(present[0]) if len(present) == 1 else ""
+
     def _sanitize_command_plan(self, plan: Dict, context: Dict) -> Dict:
         if not isinstance(plan, dict):
             raise ValueError("Invalid command plan")
@@ -884,6 +899,9 @@ class LocalStepPlanner:
             material = str(raw.get("material", "") or "").strip()
             if operation != "Flip":
                 material = _canonical_material(material, known)
+                if not material and operation == "Clean / Surface prep":
+                    # "Clean the surface" means whatever is on top at that step.
+                    material = self._layer_on_top(commands, context)
                 if not material:
                     missing.append(
                         f"Which material should I use for the {operation_label(operation).lower()} step?"
@@ -919,11 +937,12 @@ class LocalStepPlanner:
                 if photoresists and cmd.get("material") not in photoresists:
                     missing.append("Which photoresist should I use for lithography?")
                     continue
-                manual_windowing = (
+                windows = self._command_windows(raw)
+                # Windows that were written down don't have to be drawn.
+                manual_windowing = not windows and (
                     str(raw.get("windowing_mode", "") or "").strip().lower() == "manual"
                     or _extract_lithography_manual_windowing(str(raw.get("method", "") or ""))
                 )
-                windows = self._command_windows(raw)
                 if not windows and not manual_windowing:
                     missing.append("How wide should the lithography window be? For example “central window of 0.4”, or “define the windows manually”.")
                     continue
@@ -2844,14 +2863,16 @@ def _sanitize_windows(value) -> List[Tuple[float, float]]:
     return windows
 
 
+_WINDOW_RANGE = re.compile(
+    r"(?:window|range|from)?\s*(0(?:\.\d+)?|1(?:\.0+)?)\s*(?:-|to|until|through)\s*(0(?:\.\d+)?|1(?:\.0+)?)",
+    flags=re.IGNORECASE,
+)
+
+
 def _extract_windows(text: str) -> List[Tuple[float, float]]:
     windows = []
     text = _normalize_user_request(text)
-    pattern = re.compile(
-        r"(?:window|range|from)?\s*(0(?:\.\d+)?|1(?:\.0+)?)\s*(?:-|to|until|through)\s*(0(?:\.\d+)?|1(?:\.0+)?)",
-        flags=re.IGNORECASE,
-    )
-    for match in pattern.finditer(text or ""):
+    for match in _WINDOW_RANGE.finditer(text or ""):
         start = _coerce_float(match.group(1))
         end = _coerce_float(match.group(2))
         if start is None or end is None:
@@ -2866,7 +2887,8 @@ def _extract_lithography_windows(text: str) -> List[Tuple[float, float]]:
     windows = _extract_windows(text)
     windows.extend(_extract_edge_windows(text))
     if not windows or re.search(r"\b(center|central|centre|middle)\b", text, re.IGNORECASE):
-        windows.extend(_extract_center_window(text))
+        # The numbers of "0.3 to 0.4" are not also a width.
+        windows.extend(_extract_center_window(_WINDOW_RANGE.sub(" ", text)))
     windows.extend(_extract_side_windows(text))
     return _unique_windows(windows)
 

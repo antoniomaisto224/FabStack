@@ -791,7 +791,26 @@ class OperationsMixin:
         text = f"{value:.1f}" if unit == "s" else f"{value:.3f}".rstrip("0").rstrip(".")
         return f"{text} {unit}"
 
+    def _step_method(self) -> str:
+        """The chemical or method chosen for this step, or "" for none."""
+        if not self.etchant_combo.isEnabled():
+            return ""
+        chosen = self.etchant_combo.currentData() or self.etchant_combo.currentText()
+        return chem_normalize_ascii((chosen or "").strip())
+
+    def _forget_step_values(self):
+        """Start a new kind of step without the values of the previous one."""
+        self._temperature_field_values = {}
+        self.temp_spin.setValue(0.0)
+        self.exposure_spin.setValue(0.0)
+        self.etchant_combo.setCurrentIndex(-1)
+        if self.etchant_combo.isEditable():
+            self.etchant_combo.setEditText("")
+
     def format_temp(self):
+        # A field that is not shown must not add its value to step titles.
+        if self._parameter_entry("temperature") is None:
+            return ""
         t = self.temp_spin.value()
         return f"{t:.1f} °C" if abs(t) > 0.0 else ""
 
@@ -1036,7 +1055,7 @@ class OperationsMixin:
             if using_value_overrides:
                 rpm_val = overridden_float("temperature_c", 0.0) if "temperature_c" in value_overrides else 0.0
             else:
-                rpm_val = self.temp_spin.value()
+                rpm_val = self.temp_spin.value() if self._parameter_entry("temperature") else 0.0
             if rpm_val > 0:
                 method_parts.append(f"{rpm_val:.0f} rpm")
             if expo_str:
@@ -1091,9 +1110,7 @@ class OperationsMixin:
             else:
                 base = f"Bond {material_name} ({self.format_um_value(display_um)} µm)"
             method_parts = []
-            method_chem = chem_normalize_ascii(
-                (self.etchant_combo.currentData() or self.etchant_combo.currentText() or "").strip()
-            )
+            method_chem = self._step_method()
             method_fmt = chem_subs_unicode(method_chem) if method_chem else ""
             if method_fmt:
                 method_parts.append(method_fmt)
@@ -1116,8 +1133,7 @@ class OperationsMixin:
             mode_tag = "isotropic" if etch_mode == "isotropic" else "anisotropic"
             base = f"{base} {mode_tag}"
             method_parts = []
-            etch_base = self.etchant_combo.currentData() or self.etchant_combo.currentText()
-            etch_base = chem_normalize_ascii((etch_base or "").strip())
+            etch_base = self._step_method()
             etch_str_fmt = chem_subs_unicode(etch_base) if etch_base else ""
             if etch_str_fmt:
                 if self.include_method_in_step_titles:
@@ -1156,9 +1172,7 @@ class OperationsMixin:
             execute_ui_material_operation(self, op, mat_index)
             base = f"Strip {material_name}"
             method_parts = []
-            method_chem = chem_normalize_ascii(
-                (self.etchant_combo.currentData() or self.etchant_combo.currentText() or "").strip()
-            )
+            method_chem = self._step_method()
             method_fmt = chem_subs_unicode(method_chem) if method_chem else ""
             if method_fmt:
                 method_parts.append(method_fmt)
@@ -1198,9 +1212,7 @@ class OperationsMixin:
             method_parts = []
 
             # Use the etchant selected to indicate the solvent/stripper used for lift-off
-            method_chem = chem_normalize_ascii(
-                (self.etchant_combo.currentData() or self.etchant_combo.currentText() or "").strip()
-            )
+            method_chem = self._step_method()
             method_fmt = chem_subs_unicode(method_chem) if method_chem else ""
             if method_fmt:
                 method_parts.append(method_fmt)
@@ -1219,9 +1231,7 @@ class OperationsMixin:
 
         elif op == "Clean / Surface prep":
             execute_ui_material_operation(self, op, mat_index)
-            method_chem = chem_normalize_ascii(
-                (self.etchant_combo.currentData() or self.etchant_combo.currentText() or "").strip()
-            )
+            method_chem = self._step_method()
             method_fmt = chem_subs_unicode(method_chem) if method_chem else ""
             target = material_name if mat_index >= 0 else "wafer"
 
@@ -1479,6 +1489,8 @@ class OperationsMixin:
             self._clear_litho_preview_artists(redraw=False)
             self.update_plot(self.current_title or "")
 
+        if op_changed:
+            self._forget_step_values()
         self.update_etchant_options()
         self.update_deposit_methods_for_material()
         if op_changed:
@@ -1490,18 +1502,25 @@ class OperationsMixin:
     def update_deposit_method_ui(self, method_text: str):
         """Adjust Temperature/RPM field in Deposit depending on the selected method."""
         method = (method_text or "").lower().strip()
-        if method.startswith("spin"):
+        # One field shows either a speed or a temperature. Each keeps its value.
+        kind = "speed" if method.startswith("spin") else "temperature"
+        previous = getattr(self, "_temperature_field_kind", "temperature")
+        values = self.__dict__.setdefault("_temperature_field_values", {})
+        if kind != previous:
+            values[previous] = self.temp_spin.value()
+            self._temperature_field_kind = kind
+        if kind == "speed":
             self.temp_label.setText("Speed (rpm):")
             self.temp_spin.setSuffix(" rpm")
             self.temp_spin.setDecimals(0)
-            self.temp_spin.setRange(100.0, 10000.0)
-            if self.temp_spin.value() < 100.0 or self.temp_spin.value() > 10000.0:
-                self.temp_spin.setValue(3000.0)
+            self.temp_spin.setRange(0.0, 10000.0)
         else:
             self.temp_label.setText("Temperature (°C):")
             self.temp_spin.setSuffix(" °C")
             self.temp_spin.setDecimals(1)
             self.temp_spin.setRange(-40.0, 400.0)
+        if kind != previous:
+            self.temp_spin.setValue(values.get(kind, 0.0))
 
     def _update_builtin_parameter_visibility(self):
         """

@@ -5,7 +5,7 @@ title: FabStack
 abstract: Desktop app for designing semiconductor and microfabrication process flows as 2D cross-sections.
 authors:
   - name: FabStack
-version: 1.2.0
+version: 1.2.1
 date-released: 2026-12-26
 license: MIT
 url: https://fabstack.eu

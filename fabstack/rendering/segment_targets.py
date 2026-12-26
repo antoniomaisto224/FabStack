@@ -2,8 +2,12 @@
 
 import numpy as np
 
-from fabstack.rendering.constants import MIN_VOID_PX
 from fabstack.rendering.contracts import SegmentTargetHost
+from fabstack.rendering.undercut import (
+    curved_wall_spans,
+    draw_curved_walls,
+    level_open_undersides,
+)
 
 
 def build_material_column_segments_with_targets(
@@ -382,7 +386,7 @@ def build_material_column_segments_with_targets(
                         )
 
                 minimum_void_rows = max(
-                    len(recess_voids) * int(MIN_VOID_PX),
+                    len(recess_voids) * host._minimum_void_rows(),
                     int(removed_planarizer_fill_rows),
                 )
                 remaining = max(0, int(actual_removed_rows) - fixed_rows)
@@ -412,7 +416,7 @@ def build_material_column_segments_with_targets(
                     void_total = max(0, remaining)
                     if void_total < minimum_void_rows:
                         void_total = minimum_void_rows
-                    assigned = [int(MIN_VOID_PX)] * len(recess_voids)
+                    assigned = [host._minimum_void_rows()] * len(recess_voids)
                     remainder = void_total - sum(assigned)
                     if remainder > 0:
                         extra = host._apportion_display_rows(
@@ -634,7 +638,7 @@ def build_material_column_segments_with_targets(
             ):
                 reducible = max(
                     0,
-                    int(correction.get("target_rows", 0)) - int(MIN_VOID_PX),
+                    int(correction.get("target_rows", 0)) - host._minimum_void_rows(),
                 )
                 correction["target_rows"] = int(
                     int(correction.get("target_rows", 0))
@@ -666,6 +670,9 @@ def build_material_column_segments_with_targets(
             )
             if fill is not None:
                 fill["target_rows"] = int(fill.get("target_rows", 0)) + deficit
+
+    level_open_undersides(columns, host.VOID_INDEX)
+    draw_curved_walls(columns, curved_wall_spans(active), host.VOID_INDEX)
 
     max_height = max(
         (int(sum(max(0, int(segment.get("target_rows", 0))) for segment in segments))

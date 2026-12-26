@@ -37,6 +37,9 @@ MIN_VOID_PX = MIN_LAYER_PX
 ORDER_TIE_RATIO = 1.05
 ORDER_MARGIN_PX = 8
 MIN_SUBSTRATE_CORE_PX = 13
+# A whole wafer thinner than about 180 um keeps this height, so that it still
+# looks like the wafer under ordinary layers.  Thicker wafers are unchanged.
+MIN_WAFER_PX = 60
 MAX_CONSTRAINT_PASSES = 512
 
 __all__ = [
@@ -51,6 +54,7 @@ __all__ = [
     "MIN_SUBSTRATE_CORE_PX",
     "MIN_THICKNESS_NM",
     "MIN_VOID_PX",
+    "MIN_WAFER_PX",
     "ORDER_MARGIN_PX",
     "ORDER_TIE_RATIO",
     "SUBSTRATE_ROWS_PER_UM",

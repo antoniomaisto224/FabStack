@@ -179,6 +179,16 @@ def _contiguous_clusters(cols):
     return clusters
 
 
+def _minimum_rows(factor):
+    """Smallest layer height: 13 rows, and less when Detail is below 0.25."""
+    return int(MIN_LAYER_PX * min(1.0, factor / 0.25))
+
+
+def _order_margin(factor):
+    """Smallest step between layers: 8 rows, and less below Detail 0.25."""
+    return max(2, int(round(ORDER_MARGIN_PX * min(1.0, factor / 0.25))))
+
+
 def test_isotropic_physical_front_geometry():
     compact = CrossSection(
         width_px=100,
@@ -440,14 +450,17 @@ def test_feature_emphasis_control_range_and_persistence():
     samples_um = (0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0)
     rows_by_factor = []
     body_rows = []
-    for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+    for factor in (
+        FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX,
+    ):
         win.feature_scale_factor = factor
         rows = [win._display_base_feature_rows(value) for value in samples_um]
         if any(curr <= prev for prev, curr in zip(rows, rows[1:])):
             raise AssertionError(
                 f"Every decade from 1nm to 1mm must remain distinct at emphasis {factor:g}: {rows}"
             )
-        if rows[0] < int(MIN_LAYER_PX):
+        # Below 0.25 the smallest height shrinks with Detail, but stays visible.
+        if rows[0] < _minimum_rows(factor):
             raise AssertionError(f"The 1nm endpoint disappeared at emphasis {factor:g}: {rows}")
         rows_by_factor.append(rows)
         body_rows.append(win._display_structural_body_rows(525.0))
@@ -460,7 +473,7 @@ def test_feature_emphasis_control_range_and_persistence():
             )
     if rows_by_factor[0][-1] >= rows_by_factor[-1][-1]:
         raise AssertionError("Compact and Expanded must visibly differ for a 1mm feature")
-    if body_rows != [175, 175, 175]:
+    if body_rows != [175] * 4:
         raise AssertionError(
             f"Feature emphasis must not resize a 525um structural substrate, got {body_rows}"
         )
@@ -559,7 +572,7 @@ def test_deep_partial_etch_preserves_visible_substrate_core():
         )
 
     displayed_gaps = []
-    for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+    for factor in (FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
         win.feature_scale_factor = factor
         outside, center, gap, profile = _rendered_substrate_window_rows(win, state)
         displayed_gaps.append(gap)
@@ -567,7 +580,7 @@ def test_deep_partial_etch_preserves_visible_substrate_core():
             raise AssertionError(
                 f"The 300um remaining core must stay substantial at emphasis {factor:g}, got {center} rows"
             )
-        if center < gap + int(ORDER_MARGIN_PX):
+        if center < gap + _order_margin(factor):
             raise AssertionError(
                 f"Physical core 300um > etch 200um must remain visible in that order at {factor:g}: "
                 f"core={center}, gap={gap}, outside={outside}"
@@ -577,7 +590,7 @@ def test_deep_partial_etch_preserves_visible_substrate_core():
             raise AssertionError(
                 f"The rendered trench must use the global 200um feature target, expected {expected_gap}, got {gap}"
             )
-    if displayed_gaps != sorted(displayed_gaps) or len(set(displayed_gaps)) != 3:
+    if displayed_gaps != sorted(displayed_gaps) or len(set(displayed_gaps)) != 4:
         raise AssertionError(f"Feature emphasis should progressively resize the 200um etch: {displayed_gaps}")
 
     shallow, shallow_state = _masked_substrate_etch_window(525.0, 20.0)
@@ -2508,7 +2521,7 @@ def test_spincoat_fills_recess_and_preserves_planar_interface():
             f"Recess must have one conserved display budget, got fill={recess_fill} rows and gap={displayed_gap} rows"
         )
 
-    for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+    for factor in (FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
         win.feature_scale_factor = factor
         factor_profile = win._process_display_adjustment_profile()
         win._display_grid_auto(
@@ -2637,7 +2650,7 @@ def test_bond_after_planarized_recess_preserves_support_plane():
         }]
     )
 
-    for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+    for factor in (FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
         _pre_state, pre_profile, pre_info = _render_last_state_segments(pre, factor)
         post_state, post_profile, post_info = _render_last_state_segments(post, factor)
         pre_tops = [
@@ -2726,7 +2739,7 @@ def test_second_lithography_preserves_prior_planarizer_plane():
     if not np.all(pre_grid[changed_rows, changed_cols] == pr_index):
         raise AssertionError("Second lithography changed a non-photoresist material")
 
-    for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+    for factor in (FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
         _state, pre_profile, pre_info = _render_last_state_segments(pre, factor)
         _state, post_profile, post_info = _render_last_state_segments(post, factor)
         pre_tops = [
@@ -2785,7 +2798,7 @@ def test_rigid_bond_planes_persist_through_descendants():
     if len(descendant_indices) != 3:
         raise AssertionError(f"Expected Bond/Spin/Lithography descendants, got {descendant_indices}")
 
-    for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+    for factor in (FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
         win.feature_scale_factor = factor
         profile = win._process_display_adjustment_profile()
         reference_span = None
@@ -2864,7 +2877,7 @@ def test_partial_etch_of_planarizer_keeps_real_step():
                 f"Physical Polyimide step should be {etch_depth_um:g}um, got {physical_step:g}um"
             )
 
-        for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+        for factor in (FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
             _state, profile, info = _render_last_state_segments(win, factor)
             outside_top = _material_top_from_display_bottom(win, info, "Polyimide", 0)
             etched_top = _material_top_from_display_bottom(win, info, "Polyimide", 150)
@@ -2890,7 +2903,7 @@ def test_partial_etch_of_planarizer_keeps_real_step():
                 for segment in info.get("column_segments", [])[150]
                 if int(segment.get("material", -1)) == int(pi_index)
             )
-            if center_pi_rows < int(MIN_LAYER_PX):
+            if center_pi_rows < _minimum_rows(factor):
                 raise AssertionError(
                     f"Remaining Polyimide became unreadable after {etch_depth_um:g}um etch: "
                     f"{center_pi_rows} rows"
@@ -2949,7 +2962,7 @@ def test_partial_etch_of_planarizer_keeps_real_step():
             "thickness_um": 6.0,
         },
     ])
-    for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+    for factor in (FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
         monotonic.feature_scale_factor = factor
         profile = monotonic._process_display_adjustment_profile()
         resolved = profile.get("resolved_feature_rows", {})
@@ -3004,7 +3017,7 @@ def test_flipped_planarizer_preserves_unequal_fill_depths():
         )
 
     expected_by_factor = {}
-    for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+    for factor in (FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
         _state, _profile, before_info = _render_state_segments(win, before_index, factor)
         _state, _profile, after_info = _render_state_segments(win, after_index, factor)
         before_fill = (
@@ -3025,7 +3038,7 @@ def test_flipped_planarizer_preserves_unequal_fill_depths():
         overburden_rows = [
             role_rows(after_info, col, role_id) for col in (0, 75, 150, 225, 299)
         ]
-        if len(set(overburden_rows)) != 1 or overburden_rows[0] < int(MIN_LAYER_PX):
+        if len(set(overburden_rows)) != 1 or overburden_rows[0] < _minimum_rows(factor):
             raise AssertionError(
                 f"Flip changed the common visible overburden at {factor:g}: {overburden_rows}"
             )
@@ -3119,7 +3132,7 @@ def test_planar_membrane_uses_real_support_void_after_flip_back():
             raise AssertionError(f"Flip-back did not restore planarizer orientation: {role}")
 
         remaining_fill_um = 20.0 - removed_fill_um
-        for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+        for factor in (FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
             _state, profile, info = _render_last_state_segments(win, factor)
             columns = info.get("column_segments", [])
             height = int(info.get("display_height", 0))
@@ -3258,7 +3271,7 @@ def test_bond_is_rigid_structural_body_with_clearance():
             )
 
     factor_cap_heights = []
-    for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+    for factor in (FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
         win.feature_scale_factor = factor
         factor_profile = win._process_display_adjustment_profile()
         factor_pre = display_segments(pre, pre_index, factor_profile)
@@ -3284,7 +3297,7 @@ def test_bond_is_rigid_structural_body_with_clearance():
                     f"before={pre_spans}, after={post_spans}"
                 )
     expected_cap_height = win._display_structural_body_rows(100.0)
-    if factor_cap_heights != [expected_cap_height] * 3:
+    if factor_cap_heights != [expected_cap_height] * 4:
         raise AssertionError(
             f"Bonded substrate thickness must be independent of feature emphasis, got {factor_cap_heights}"
         )
@@ -3355,7 +3368,7 @@ def test_rigid_bond_stays_flat_over_multi_etch_film_topography():
             and int(segment.get("structural_body_id", 0)) != 2
         ]
 
-    for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+    for factor in (FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
         win.feature_scale_factor = factor
         profile = win._process_display_adjustment_profile()
         if profile.get("constraint_violations"):
@@ -3432,12 +3445,12 @@ def test_rigid_bond_stays_flat_over_multi_etch_film_topography():
         )
         if (
             int(clearance.get("material", win.VOID_INDEX)) != int(win.VOID_INDEX)
-            or clearance_rows < int(MIN_VOID_PX)
+            or clearance_rows < _minimum_rows(factor)
         ):
             raise AssertionError(
                 f"Flat bond erased its visible etched clearance at {factor:g}: {clearance}"
             )
-        if clearance_rows < film_stack_rows + int(ORDER_MARGIN_PX):
+        if clearance_rows < film_stack_rows + _order_margin(factor):
             raise AssertionError(
                 f"199.889um bond clearance must visibly exceed the 0.111um film stack "
                 f"at {factor:g}: gap={clearance_rows}, stack={film_stack_rows}"
@@ -3534,7 +3547,7 @@ def test_bond_equal_contact_composites_are_resolved_process_wide():
             )
         ]
 
-    for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+    for factor in (FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
         win.feature_scale_factor = factor
         profile = win._process_display_adjustment_profile()
         if profile.get("constraint_violations"):
@@ -3606,7 +3619,7 @@ def test_bond_stays_flat_over_complete_substrate_through_hole():
     if float(np.sum(heights[roles[:, 150] == 1])) > TOL_UM:
         raise AssertionError("The centre column is not a physical through-hole")
 
-    for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+    for factor in (FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
         win.feature_scale_factor = factor
         profile = win._process_display_adjustment_profile()
         if profile.get("constraint_violations"):
@@ -3755,7 +3768,7 @@ def test_full_removal_tracks_final_ordered_body_budget():
             f"The later 49um etch must remove only body2 in its window: {body2_physical}"
         )
 
-    for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+    for factor in (FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
         win.feature_scale_factor = factor
         profile = win._process_display_adjustment_profile()
         if not profile.get("constraint_converged") or profile.get("constraint_violations"):
@@ -3855,7 +3868,7 @@ def test_equal_nominal_bodies_share_final_display_budget():
     )
     final_index = len(win.history) - 1
 
-    for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+    for factor in (FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
         win.feature_scale_factor = factor
         profile = win._process_display_adjustment_profile()
         if not profile.get("constraint_converged") or profile.get("constraint_violations"):
@@ -3987,7 +4000,7 @@ def test_body_ordering_enters_equal_nominal_group():
     ):
         raise AssertionError(f"Later 49um etch did not stay in body3: {body3_physical}")
 
-    for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+    for factor in (FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
         win.feature_scale_factor = factor
         profile = win._process_display_adjustment_profile()
         if not profile.get("constraint_converged") or profile.get("constraint_violations"):
@@ -4310,7 +4323,7 @@ def test_external_multibody_bond_preserves_roles_and_buried_etch_scale():
 
     final_state = target.history[-1]
     assert_physical_roles(target, final_state)
-    for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+    for factor in (FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
         assert_buried_display(target, final_state, factor)
 
     if not target._ensure_process_steps_for_substrate_rebuild():
@@ -4434,7 +4447,7 @@ def test_cross_body_etch_compares_complete_step_to_layers():
         if abs(removed - 140.0) > TOL_UM:
             raise AssertionError(f"Cross-body physical etch should total 140um, got {removed:g}")
 
-        for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+        for factor in (FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
             win.feature_scale_factor = factor
             profile = win._process_display_adjustment_profile()
             win._display_grid_auto(
@@ -4460,7 +4473,7 @@ def test_cross_body_etch_compares_complete_step_to_layers():
             )
             oxide_index = win.material_names.index("Silicon Dioxide (SiO2)")
             film_rows = rows(150, lambda segment: int(segment.get("material", -1)) == oxide_index)
-            if film_um < 140.0 and complete_step < film_rows + int(ORDER_MARGIN_PX):
+            if film_um < 140.0 and complete_step < film_rows + _order_margin(factor):
                 raise AssertionError(
                     f"140um complete step must exceed {film_um:g}um layer at {factor:g}: "
                     f"step={complete_step}, layer={film_rows}"
@@ -4470,7 +4483,7 @@ def test_cross_body_etch_compares_complete_step_to_layers():
                     f"Equal 140um cross-body step/layer must display equally at {factor:g}: "
                     f"step={complete_step}, layer={film_rows}"
                 )
-            if film_um > 140.0 and film_rows < complete_step + int(ORDER_MARGIN_PX):
+            if film_um > 140.0 and film_rows < complete_step + _order_margin(factor):
                 raise AssertionError(
                     f"{film_um:g}um layer must exceed 140um complete step at {factor:g}: "
                     f"layer={film_rows}, step={complete_step}"
@@ -4541,7 +4554,7 @@ def test_buried_cavity_is_not_a_cumulative_surface_step():
     if abs(body1_drop - 40.0) > TOL_UM or abs(body2_drop - 20.0) > TOL_UM:
         raise AssertionError(f"Expected buried/exposed removals 40/20um, got {body1_drop:g}/{body2_drop:g}")
 
-    for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+    for factor in (FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
         win.feature_scale_factor = factor
         profile = win._process_display_adjustment_profile()
         false_contexts = [
@@ -4576,7 +4589,7 @@ def test_buried_cavity_is_not_a_cumulative_surface_step():
         )
         oxide_index = win.material_names.index("Silicon Dioxide (SiO2)")
         film_rows = rows(150, lambda segment: int(segment.get("material", -1)) == oxide_index)
-        if film_rows < exposed_step + int(ORDER_MARGIN_PX):
+        if film_rows < exposed_step + _order_margin(factor):
             raise AssertionError(
                 f"40um film must compare to the exposed 20um cap step, not a false 60um sum at {factor:g}: "
                 f"film={film_rows}, exposed_step={exposed_step}"
@@ -4686,7 +4699,7 @@ def test_nonstructural_interlayer_controls_cumulative_connectivity():
         )
         return profile, film_rows, cap_gap, separator_gap, lower_gap
 
-    for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+    for factor in (FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
         profile, film_rows, cap_gap, _separator_gap, _lower_gap = render(solid_state, factor)
         cumulative_depths = [
             float(profile["feature_values_um"][context["gap_key"]])
@@ -4698,7 +4711,7 @@ def test_nonstructural_interlayer_controls_cumulative_connectivity():
                 f"A solid 10um interlayer must block the buried 40um cavity at {factor:g}: "
                 f"cumulative={cumulative_depths}"
             )
-        if film_rows < cap_gap + int(ORDER_MARGIN_PX):
+        if film_rows < cap_gap + _order_margin(factor):
             raise AssertionError(
                 f"120um film must exceed only the exposed 100um cap opening at {factor:g}: "
                 f"film={film_rows}, cap={cap_gap}"
@@ -4715,7 +4728,7 @@ def test_nonstructural_interlayer_controls_cumulative_connectivity():
                 f"Removing the 10um separator must connect 100+10+40um at {factor:g}"
             )
         complete_gap = cap_gap + separator_gap + lower_gap
-        if film_rows < complete_gap + int(ORDER_MARGIN_PX):
+        if film_rows < complete_gap + _order_margin(factor):
             raise AssertionError(
                 f"160um film must exceed connected 150um cap+separator+cavity at {factor:g}: "
                 f"film={film_rows}, gap={complete_gap}"
@@ -4789,7 +4802,7 @@ def test_distinct_open_interlayers_keep_component_scaling():
     }
     win.history = [state]
 
-    for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+    for factor in (FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
         win.feature_scale_factor = factor
         profile = win._process_display_adjustment_profile()
         win._display_grid_auto(
@@ -4907,7 +4920,7 @@ def test_same_material_open_interlayer_uses_local_reference_merge():
     }
     win.history = [state]
 
-    for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+    for factor in (FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
         win.feature_scale_factor = factor
         profile = win._process_display_adjustment_profile()
         win._display_grid_auto(
@@ -5025,7 +5038,7 @@ def test_multiple_interface_regions_use_nearest_local_reference():
     }
     win.history = [state]
 
-    for factor in (FEATURE_EMPHASIS_MIN, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
+    for factor in (FEATURE_EMPHASIS_MIN, 0.25, FEATURE_EMPHASIS_DEFAULT, FEATURE_EMPHASIS_MAX):
         win.feature_scale_factor = factor
         profile = win._process_display_adjustment_profile()
         win._display_grid_auto(
