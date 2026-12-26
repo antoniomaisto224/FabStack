@@ -17,7 +17,7 @@
 <meta property="og:image:alt" content="FabStack showing an aluminum lift-off in a silicon trench">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"FabStack","url":"https://fabstack.eu/","applicationCategory":"DesignApplication","applicationSubCategory":"Microfabrication process design","operatingSystem":"macOS, Windows","isAccessibleForFree":true,"license":"https://opensource.org/license/mit","description":"Free, open-source desktop app for designing semiconductor and microfabrication process flows as 2D cross-sections.","image":"https://fabstack.eu/images/fabstack-main-window.png","softwareVersion":"1.2.0","downloadUrl":"https://github.com/antoniomaisto224/FabStack/releases/latest/download/FabStack-macOS-arm64.dmg","sameAs":"https://github.com/antoniomaisto224/FabStack","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"FabStack","url":"https://fabstack.eu/","applicationCategory":"DesignApplication","applicationSubCategory":"Microfabrication process design","operatingSystem":"macOS, Windows","isAccessibleForFree":true,"license":"https://opensource.org/license/mit","description":"Free, open-source desktop app for designing semiconductor and microfabrication process flows as 2D cross-sections.","image":"https://fabstack.eu/images/fabstack-main-window.png","softwareVersion":"1.2.1","downloadUrl":"https://github.com/antoniomaisto224/FabStack/releases/latest/download/FabStack-macOS-arm64.dmg","sameAs":"https://github.com/antoniomaisto224/FabStack","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}
 </script>
 <style>
 :root{--ink:#071d36;--navy:#0e4c8a;--sky:#4a95da;--green:#6bbf92;--gold:#eeb71b;--text:#3b4f64;--head:#0b2b4f;--line:#dbe5ee;--tint:#f2f6fa;--si:#7c93ab;--ox:#8fd0e0;--resist:#e08a76;--al:#d3d9e0}
@@ -93,7 +93,7 @@ footer{padding:44px 0}footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px}foo
 <h1>See your chip process, layer by layer</h1>
 <p class="lead">FabStack is a free desktop app for designing semiconductor and microfabrication process flows. Add a step, and see the cross-section it leaves on the wafer.</p>
 <div class="btns"><a class="btn main" href="https://github.com/antoniomaisto224/FabStack/releases/latest/download/FabStack-macOS-arm64.dmg">Download for Mac</a><a class="btn alt" href="#install">Windows and other options</a></div>
-<p class="small">Version 1.2.0 for Macs with Apple silicon, macOS 11 or later.</p>
+<p class="small">Version 1.2.1 for Macs with Apple silicon, macOS 11 or later.</p>
 </div>
 <div class="sim">
     <svg viewBox="0 0 600 330" role="img" aria-labelledby="simt"><title id="simt">Cross-section of the wafer at the selected step</title>
@@ -192,7 +192,7 @@ bash run_mac.sh</code></pre>
 
 <section class="tint" id="faq"><div class="wrap faq"><h2>FAQ</h2><div><details><summary>Is FabStack really free?</summary><p>Yes, also for commercial work. The source code is under the MIT License. The ready-made app includes PyQt5 and is distributed under the GNU GPL v3.</p></details><details><summary>Does it simulate real physics?</summary><p>No. FabStack draws the geometry of your process with exact dimensions. It does not model chemistry, etch rates or yield, and it does not replace cleanroom or safety advice.</p></details><details><summary>Do I need the AI model?</summary><p>No. Everything works without it, and Fabrix then follows simple built-in rules. The optional 3.9 GB model lets you write more freely.</p></details><details><summary>Are my processes sent anywhere?</summary><p>No. FabStack and its optional AI model run on your own computer.</p></details><details><summary>Which computers does it run on?</summary><p>The ready-made app runs on Macs with Apple silicon and macOS 11 or later. On Windows and Intel Macs, FabStack runs with Python 3.10 or newer.</p></details><details><summary>How do I cite FabStack?</summary><p>On the GitHub page, choose “Cite this repository” to copy the reference.</p></details></div></div></section>
 </main>
-<footer class="dark"><div class="wrap"><span>FabStack 1.2.0</span><a href="https://github.com/antoniomaisto224/FabStack">Source code</a><a href="https://github.com/antoniomaisto224/FabStack/tree/main/licenses">Licenses</a><a href="https://github.com/antoniomaisto224/FabStack/issues">Report a problem</a></div></footer>
+<footer class="dark"><div class="wrap"><span>FabStack 1.2.1</span><a href="https://github.com/antoniomaisto224/FabStack">Source code</a><a href="https://github.com/antoniomaisto224/FabStack/tree/main/licenses">Licenses</a><a href="https://github.com/antoniomaisto224/FabStack/issues">Report a problem</a></div></footer>
 <script>
 const buttons=[...document.querySelectorAll('.steps button')],shapes=document.querySelectorAll('.sim rect');let timer;
 function show(n){shapes.forEach(r=>{const a=+(r.dataset.from??0),b=+(r.dataset.to??7);r.style.opacity=n>=a&&n<=b?1:0});buttons.forEach((b,i)=>i===n?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current'))}
