@@ -14,9 +14,9 @@ import sys
 from PyQt5.QtWidgets import (
     QApplication, QMainWindow, QWidget, QLabel, QPushButton, QSlider, QDoubleSpinBox, QFormLayout,
     QGridLayout, QHBoxLayout, QInputDialog, QColorDialog, QMessageBox, QLineEdit, QAction, QDialog,
-    QVBoxLayout, QDialogButtonBox, QFontDialog, QCheckBox
+    QVBoxLayout, QDialogButtonBox, QFontDialog
 )
-from PyQt5.QtCore import Qt, QTimer, QUrl
+from PyQt5.QtCore import QProcess, Qt, QTimer, QUrl
 from PyQt5.QtGui import QDesktopServices, QPixmap, QIcon, QKeySequence, QFont, QColor
 
 import matplotlib
@@ -25,7 +25,6 @@ from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 import matplotlib.font_manager as mpl_font_manager
 
-from fabstack import uninstall
 from fabstack.assistant.prompts import MODEL_FILENAME
 from fabstack.resources import (
     user_data_dir,
@@ -989,16 +988,11 @@ class MainWindow(
             action = QAction(text, self)
             action.triggered.connect(lambda _checked, url=address: QDesktopServices.openUrl(QUrl(url)))
             help_menu.addAction(action)
-        if not (os.name == "nt" and getattr(sys, "frozen", False)):
-            # The Windows app is removed in Windows Settings, like other programs.
-            installed = bool(uninstall.installed_app())
-            action = QAction(
-                "Uninstall FabStack…" if installed else "Remove FabStack's data…", self
-            )
-            action.setMenuRole(QAction.NoRole)
-            action.triggered.connect(self.show_uninstall_dialog)
-            help_menu.addSeparator()
-            help_menu.addAction(action)
+        uninstalling = QAction("Uninstalling FabStack…", self)
+        uninstalling.setMenuRole(QAction.NoRole)
+        uninstalling.triggered.connect(self.show_uninstall_help)
+        help_menu.addSeparator()
+        help_menu.addAction(uninstalling)
 
         export_menu = menubar.addMenu("Export")
         self.act_include_logo_in_exports = QAction("Include logo in exports", self)
@@ -1219,57 +1213,6 @@ class MainWindow(
         dialog.setFixedWidth(480)
         dialog.exec_()
 
-    def show_uninstall_dialog(self):
-        """Remove the app together with the AI model and the settings."""
-        app = uninstall.installed_app()
-        models, settings = uninstall.model_files(), uninstall.settings_files()
-        if not (app or models or settings):
-            QMessageBox.information(
-                self, "Nothing to remove", "FabStack has no files outside its own folder."
-            )
-            return
-
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Uninstall FabStack" if app else "Remove FabStack's data")
-        layout = QVBoxLayout(dialog)
-        text = QLabel(
-            ("FabStack will close and move to the Bin. Also move:" if app
-             else "FabStack will close. Move to the Bin:")
-        )
-        layout.addWidget(text)
-        model_box = QCheckBox(f"AI model ({uninstall.readable_size(models)})")
-        settings_box = QCheckBox("Materials list and step settings")
-        for box, files in ((model_box, models), (settings_box, settings)):
-            box.setChecked(bool(files))
-            box.setVisible(bool(files))
-            layout.addWidget(box)
-        note = QLabel("Your saved processes (.fab files) are not touched.")
-        layout.addWidget(note)
-        buttons = QDialogButtonBox(QDialogButtonBox.Cancel)
-        confirm = buttons.addButton("Move to Bin", QDialogButtonBox.AcceptRole)
-        confirm.setAutoDefault(False)
-        buttons.button(QDialogButtonBox.Cancel).setDefault(True)
-        buttons.accepted.connect(dialog.accept)
-        buttons.rejected.connect(dialog.reject)
-        layout.addWidget(buttons)
-        if dialog.exec_() != QDialog.Accepted:
-            return
-        if not self._maybe_save_all_tabs_before_close():
-            return
-
-        if self.llm_step_planner is not None:
-            self._shutdown_assistant()
-        failed = uninstall.remove(
-            model=model_box.isChecked(), settings=settings_box.isChecked(), app=app
-        )
-        if failed:
-            QMessageBox.warning(
-                self,
-                "Some files are still there",
-                "FabStack could not move these to the Bin:\n" + "\n".join(failed),
-            )
-        QApplication.quit()
-
     def open_ai_model_folder(self):
         """Show the folder where the optional AI model file belongs."""
         folder = user_data_dir()
@@ -1279,8 +1222,32 @@ class MainWindow(
             self,
             "Add the AI model",
             f"Move the file {MODEL_FILENAME} into the folder that just opened. "
-            "Then restart FabStack.",
+            "Then restart FabStack.\n\n"
+            "If you uninstall FabStack later, delete this folder too. "
+            "Your computer doesn't remove it with the app.",
         )
+
+    def show_uninstall_help(self):
+        """Say which folder stays after uninstalling. FabStack deletes nothing."""
+        folder = user_data_dir()
+        message = QMessageBox(self)
+        message.setIcon(QMessageBox.Information)
+        message.setWindowTitle("Uninstalling FabStack")
+        message.setText("Delete the app as usual. Then delete its data folder too.")
+        message.setInformativeText(
+            "Delete only this folder. Your computer doesn't remove it with the app. It holds the AI model, "
+            f"your materials list, and your step settings:\n\n{folder}"
+        )
+        show = message.addButton("Show folder", QMessageBox.ActionRole)
+        message.addButton(QMessageBox.Ok)
+        message.setDefaultButton(QMessageBox.Ok)
+        message.exec_()
+        if message.clickedButton() is show:
+            # Select this folder among its neighbours, which belong to other apps.
+            if sys.platform == "darwin":
+                QProcess.startDetached("open", ["-R", folder])
+            else:
+                QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
 
     def show_recent_materials_dialog(self):
         """Show a simple selector for recent materials from the Library menu."""

@@ -350,6 +350,22 @@ class AssistantConversationTests(unittest.TestCase):
         self.assertLess(heights[0.10][0], heights[0.25][0] / 2)
         self.assertEqual(len({rows[-1] for rows in heights.values()}), 1)
 
+    def test_uninstall_help_only_shows_the_folder(self):
+        folder = os.environ["FABSTACK_DATA_DIR"]
+        before = sorted(os.listdir(folder))
+        for show in (False, True):
+            def click(message):
+                self.assertIn(folder, message.informativeText())
+                buttons = {button.text().replace("&", ""): button for button in message.buttons()}
+                buttons["Show folder" if show else "OK"].click()
+
+            with patch("fabstack.presentation.main_window.QMessageBox.exec_", click), patch(
+                "fabstack.presentation.main_window.QProcess.startDetached"
+            ) as start, patch("fabstack.presentation.main_window.QDesktopServices.openUrl") as url:
+                self.window.show_uninstall_help()
+            self.assertEqual(start.call_count + url.call_count, int(show))
+        self.assertEqual(sorted(os.listdir(folder)), before)
+
     def test_materials_have_their_usual_colours(self):
         for material, colour in (("Titanium", "#74798a"), ("Gold", "#d4af37"), ("Copper", "#c8703a")):
             self.window._assistant_ensure_material(material)
